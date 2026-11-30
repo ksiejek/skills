@@ -136,6 +136,10 @@ daje własny moduł aplikacji), `Administration.AppUser`, własne dokumenty w `A
      zasada bez wyjątków (Karol, 2026-11-19, LIC-47 „Kupione” bez filtra): każda kolumna, która pokazuje wartość, ma filtr
      – tekst, liczba (filtr liczbowy z operatorem), data, drop-down dla enumeracji i powiązań; bez filtra tylko kolumna
      ikon/akcji. Brak filtra w narzędziach budowy to luka narzędzia do nauczenia, nie powód, żeby kolumnę zostawić bez filtra;
+   - kolumna z ikonami ma szerokość ikon (*Column width* Auto-fit content, nigdy Auto-fill); tabela bez ikon w wierszach
+     nie ma pustej kolumny na końcu: *Column hiding* = No (inaczej przycisk wyboru kolumn dostaje własną pustą kolumnę),
+     i żadnej kolumny z pustym nagłówkiem i pustymi komórkami (Karol, 2026-11-30, odbiór stron Intercom: „jak nie ma ikon,
+     to nie potrzebujemy tej kolumny – to jest general rule”);
    - pusta tabela („Nie ma jeszcze…”) ma pod nagłówkiem jedną linię, jak tabela z wierszami;
      oko **i dwuklik na wierszu** otwierają szczegóły (Data grid 2 *On click* z wyzwalaczem dwuklik);
    - szczegóły rekordu to popup (wzór 7a), nie osobna strona; to, czego aplikacja nie zmienia (dane z HQ, role z ARM),
