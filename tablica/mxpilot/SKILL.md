@@ -78,6 +78,10 @@ z `op://Praca/mxpilot-agent-token/credential`; tokenu nie wypisujesz):
 - `summary`: jedno–dwa zdania po polsku, co sprint dał biznesowi;
 - `url`: https adres demo (przycisk „Otwórz aplikację”).
 
+Bez osobnego kroku „Wejście do aplikacji” (adres, kod z maila, logowanie): tester zna wejście, a MxPilot i tak pokazuje
+nad krokami „Wejdź jako … konto …” i przycisk „Otwórz aplikację” z `url`. Adres i bramkę z kodem zostaw w `summary`,
+a każdy krok zaczyna się od pierwszej czynności w aplikacji (Karol, 2026-12-02: „darujmy sobie ten test za każdym razem”).
+
 Teksty muszą być po polsku (MxPilot odrzuca angielskie i hasła). Nowy zapis to nowa wersja; liczy się najnowsza.
 
 ## 6. Po odbiorze: „Mam uwagi” przy kroku
