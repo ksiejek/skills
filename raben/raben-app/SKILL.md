@@ -63,6 +63,10 @@ daje własny moduł aplikacji), `Administration.AppUser`, własne dokumenty w `A
 
 ## 5. Wygląd: Raben Design System
 
+0. Ekrany z klocków (makieta → strona z klocków → porównanie → lista braków): ogólny skill `mxcraft-bricks` z mxcraft-skills,
+   neutralny, na CSS samego Atlasa. Aplikacje Raben używają go z profilem CSS Raben z kitu RDS
+   (`~/Mendix/RabenDesignSystem-main-wt/BRICKS/bricks/kit`: `raben.css`, Barlow, logo, strony Raben); to zostaje u Raben i do
+   skilla ogólnego nie wraca.
 1. Moduł `RabenDesign` z Marketplace. Od 2026-11-06 to nowy komponent liczony od 1.0.0 (Marketplace nie przyjmuje
    niższego numeru pod starą nazwą). Wersję w aplikacji pokazuje `model.py ls` (2026-11-10: Intercom 1.7.1, HeadQuarters
    i OneVerse jeszcze 1.1.6). Źródło: aplikacja `~/Mendix/RabenDesignSystem-main` (opis w jej README; instalacja i klasy
