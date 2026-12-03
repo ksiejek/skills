@@ -772,6 +772,14 @@
       "theme": "dead",
       "standard": "Flows and pages nothing reaches are deleted, not kept as _New, _Old or copies; disabled activities are removed from a flow before it is committed.",
       "source": { "mxscout": "skills/mendix-describe/reference/risk-levels.md" }
+    },
+    {
+      "id": "judged-oneoff-startup",
+      "name": "One-off work called directly from After startup",
+      "levels": ["note"],
+      "theme": "startup",
+      "standard": "A one-off data change at start (relinking existing rows, a backfill, seeding reference or configuration rows, repairing rows an old version left) is a data migration DM_YYYYMMDD_Description run once per environment and recorded, not a microflow called straight from the After startup microflow; work every start needs again (SAML, OIDC, MCP or push-notification initialisation, repairs that can recur) stays in After startup. Recognise it: an ASU_ microflow (or any non-DM_ microflow) called from the After startup microflow whose documentation or name says one-off, seed, backfill, relink, migrate, idempotent, 'only existing data' or 'the next start finds nothing'. A recommendation (worth knowing, not a risk, no P level): the team may have chosen the direct call on purpose; say what it is and propose the migration.",
+      "source": { "mxscout": "skills/mendix-describe/reference/risk-levels.md (P3, the note after it); MxCraft build rule 5.18" }
     }
   ],
   "conventions": [

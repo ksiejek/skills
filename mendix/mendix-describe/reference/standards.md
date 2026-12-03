@@ -6,7 +6,7 @@ What MxScout finds wrong in a Mendix model, turned into how to build it right. E
 
 **How to use it.** Refining a story that changes the model: name the standards it touches by id (for example 'anon', 'scope-write', 'conv-microflow-prefix'), and build to them. Fixing a risk MxScout reported: the part of its id after 'mx-' and before the subject is the entry to read.
 
-Three parts: **Checked by MxScout** (50 standards, one per check, under the check’s id), **Judged by an agent** (8, no check) and **Conventions** (7, no check).
+Three parts: **Checked by MxScout** (50 standards, one per check, under the check’s id), **Judged by an agent** (9, no check) and **Conventions** (7, no check).
 
 ## Checked by MxScout
 
@@ -739,6 +739,14 @@ A value that differs per environment or is a business rule (a URL, a limit, a ra
 Flows and pages nothing reaches are deleted, not kept as _New, _Old or copies; disabled activities are removed from a flow before it is committed.
 
 **Source.** MxScout `skills/mendix-describe/reference/risk-levels.md`
+
+### `judged-oneoff-startup` — One-off work called directly from After startup
+
+*no check · note · startup*
+
+A one-off data change at start (relinking existing rows, a backfill, seeding reference or configuration rows, repairing rows an old version left) is a data migration DM_YYYYMMDD_Description run once per environment and recorded, not a microflow called straight from the After startup microflow; work every start needs again (SAML, OIDC, MCP or push-notification initialisation, repairs that can recur) stays in After startup. Recognise it: an ASU_ microflow (or any non-DM_ microflow) called from the After startup microflow whose documentation or name says one-off, seed, backfill, relink, migrate, idempotent, 'only existing data' or 'the next start finds nothing'. A recommendation (worth knowing, not a risk, no P level): the team may have chosen the direct call on purpose; say what it is and propose the migration.
+
+**Source.** MxScout `skills/mendix-describe/reference/risk-levels.md (P3, the note after it); MxCraft build rule 5.18`
 
 ## Conventions — no check
 

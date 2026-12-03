@@ -151,6 +151,17 @@ Nothing goes wrong for a user today, but every change is slower or riskier.
 - Disabled steps are left in a flow.
 - Names break the module's own conventions, or are misspelt.
 
+Not a risk, a note to the standard (`judged-oneoff-startup`): one-off data work
+— a relink of existing rows, a backfill, a seed of reference or configuration
+rows, a repair of rows an old version left — called straight from the After
+startup microflow instead of a `DM_` data migration. Recognise it by an `ASU_`
+(or any non-`DM_`) microflow called from After startup whose documentation or
+name says one-off, seed, backfill, relink, idempotent, "only existing data" or
+"the next start finds nothing". Write it in the developer notes, not in the
+Risks list, with no P level: it may be a deliberate choice of the team. Work
+every start needs again (SAML, OIDC, MCP, push notifications, repairs that can
+recur) belongs in After startup and is not noted.
+
 ## Patterns
 
 Besides its level, give each risk the one pattern it belongs to, as `theme`.
