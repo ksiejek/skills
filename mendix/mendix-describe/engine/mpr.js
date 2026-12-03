@@ -2858,6 +2858,8 @@
                 // Only a microflow has it; a nanoflow runs in the client and
                 // always applies entity access.
                 flow.applyEntityAccess = !!raw.ApplyEntityAccess;
+                // Its own URL (Mendix 10.x+): the browser can open it directly.
+                flow.url = str(raw, 'Url') || null;
                 result.microflows.push(flow);
               } else {
                 result.nanoflows.push(flow);
@@ -3067,6 +3069,8 @@
     // empty calledBy on an older model would read as "nothing reaches this",
     // which is a very different claim from "nobody checked".
     result.meta.knowsCallSites = true;
+    // Microflows carry their own URL (null when they have none).
+    result.meta.readsFlowUrls = true;
     // And that it read the constants: an empty list on an older model means
     // "not read", not "this app has none".
     result.meta.readsConstants = true;

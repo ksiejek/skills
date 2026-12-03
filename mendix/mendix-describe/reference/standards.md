@@ -13,7 +13,6 @@ Three parts: **Checked by MxScout** (50 standards, one per check, under the chec
 | Id | Check | Level | OWASP | Mendix |
 |---|---|---|---|---|
 | `security-level` | Security level | P1, P2 | LCNC-SEC-05 | — |
-| `demo-password` | Demo user password | P2 | LCNC-SEC-04 | — |
 | `role-no-module-role` | User role without module roles | P2 | LCNC-SEC-05 | — |
 | `strict-mode-off` | Strict mode | P2 | LCNC-SEC-05 | — |
 | `page-url-check` | Page URL check | P3 | LCNC-SEC-05 | — |
@@ -60,8 +59,9 @@ Three parts: **Checked by MxScout** (50 standards, one per check, under the chec
 | `services-many-modules` | One user role opens the published services of several modules | P3 | LCNC-SEC-04 | — |
 | `guard-auth-loose` | An authentication microflow that matches a secret loosely | — | LCNC-SEC-01 | — |
 | `guard-sub-callable` | A sub-microflow the client can call, that stores or sends | — | LCNC-SEC-02 | — |
-| `demo-admin` | A demo user with the administrator’s role | P3 | LCNC-SEC-04 | — |
 | `access-text-open` | A text or file store read in full | — | LCNC-SEC-03 | — |
+| `flow-roles-unused` | Allowed roles on microflows nothing in the client calls | — | LCNC-SEC-02 | — |
+| `service-role-pages` | A role that calls a service by password and opens pages | P2 | LCNC-SEC-04 | — |
 
 ### `security-level` — Security level
 
@@ -74,18 +74,6 @@ Three parts: **Checked by MxScout** (50 standards, one per check, under the chec
 **Fix an existing model.** In App Security set Security level to Production, then work through the consistency errors Studio Pro lists: access rules on each entity, allowed module roles on each page, microflow and nanoflow.
 
 **Source.** [App Security](https://docs.mendix.com/refguide/app-security/) · MxScout `public/secrisks.js`
-
-### `demo-password` — Demo user password
-
-*finding · P2 · secrets · LCNC-SEC-04 · no Mendix code · risk id `mx-demo-password-<user name>`*
-
-**What is wrong.** A demo user's password is weak: shorter than the project's password policy, a common password, or the same as the user name.
-
-**Build it this way.** Use demo users only to try the user roles out in development, give each a password that meets the project's password policy, and switch demo users off before the app reaches an environment other people use.
-
-**Fix an existing model.** In App Security, Demo users, give the user a strong password or switch demo users off. Switching them off does not remove their accounts from the database: delete those in every environment where they were created.
-
-**Source.** [Demo Users](https://docs.mendix.com/refguide/demo-users/) · MxScout `public/secrisks.js`
 
 ### `role-no-module-role` — User role without module roles
 
@@ -648,18 +636,6 @@ Three parts: **Checked by MxScout** (50 standards, one per check, under the chec
 
 **Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · [Implementing Best Practices for App Security](https://docs.mendix.com/howto/security/best-practices-security/) · MxScout `public/guards.js`
 
-### `demo-admin` — A demo user with the administrator’s role
-
-*worth knowing · P3 · access · LCNC-SEC-04 · no Mendix code · risk id `mx-demo-admin-<demo-user>`*
-
-**What is wrong.** Demo users are on and a demo user holds the user role App Security names as the administrator: wherever demo users were once created they can sign in with every right the administrator has.
-
-**Build it this way.** No demo user holds the administrator’s role; demo users are off outside development.
-
-**Fix an existing model.** Take the administrator’s role off the demo user, or switch demo users off — and remove the accounts where they were created.
-
-**Source.** [Demo Users](https://docs.mendix.com/refguide/demo-users/) · MxScout `public/secrisks.js`
-
 ### `access-text-open` — A text or file store read in full
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-03 · no Mendix code · risk id `mx-access-text-open-<entity>`*
@@ -671,6 +647,30 @@ Three parts: **Checked by MxScout** (50 standards, one per check, under the chec
 **Fix an existing model.** Give the read rule an XPath that follows what the entity belongs to.
 
 **Source.** [Access Rules](https://docs.mendix.com/refguide/access-rules/) · MxScout `public/accessuse.js`
+
+### `flow-roles-unused` — Allowed roles on microflows nothing in the client calls
+
+*cleanup list (not a risk) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-flow-roles-unused-<module>`*
+
+**What is wrong.** A microflow outside the Marketplace modules has allowed roles a non-administrator holds, and no page, snippet, nanoflow, menu, navigation, published REST or OData operation, service authentication or URL of its own calls it: only other microflows, a scheduled event or After startup do, or nothing does. The roles only let the browser’s console call it. Cleanup, one entry per module with the microflows as places, never counted as a risk; a microflow guard-sub-callable or guard-role-wider already names is left out.
+
+**Build it this way.** Allowed roles only on the microflows the client triggers — a page, a nanoflow, a menu or a published operation; a sub-microflow, a scheduled event’s microflow and an After startup microflow have none.
+
+**Fix an existing model.** Take every role off Allowed roles of these microflows, after checking that no deep link or Java code calls one by name.
+
+**Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · [Module Security](https://docs.mendix.com/refguide/module-security/) · [Scheduled Events](https://docs.mendix.com/refguide/scheduled-events/) · [Security Findings FAQ](https://docs.mendix.com/support/security-findings-faq/) · [Published REST Operation](https://docs.mendix.com/refguide/published-rest-operation/) · MxScout `public/guards.js` — MxScout’s own rule, derived from the mechanism: the documentation explains that allowed roles decide who may call a microflow from the client and that the server runs a sub-microflow, a scheduled event and After startup whatever its roles, but it does not word this as a recommendation.
+
+### `service-role-pages` — A role that calls a service by password and opens pages
+
+*finding · P2 · access · LCNC-SEC-04 · no Mendix code · risk id `mx-service-role-pages-<user-role>`*
+
+**What is wrong.** A user role that does not administer the application holds a module role allowed on a published REST or OData service whose authentication is Basic and not Active session, and the same role opens at least one page: the user name and password an integration signs in with are also a way in to the application, and the people who hold the role may call the service. A published web service (SOAP) is not judged: roles do not gate it.
+
+**Build it this way.** An account an integration uses holds a user role that opens no page, and a role people use does not call services by password.
+
+**Fix an existing model.** Give the integration a user role of its own that holds only the module roles of its services and opens no page, give it to the integration’s account, and take those module roles off the role people use.
+
+**Source.** [Published REST Services](https://docs.mendix.com/refguide/published-rest-service/) · [Published Web Services](https://docs.mendix.com/refguide/published-web-services/) · [Implementing Best Practices for App Security](https://docs.mendix.com/howto/security/best-practices-security/) · MxScout `public/guards.js`
 
 ## Judged by an agent — no check
 
@@ -746,7 +746,7 @@ Flows and pages nothing reaches are deleted, not kept as _New, _Old or copies; d
 
 A one-off data change at start (relinking existing rows, a backfill, seeding reference or configuration rows, repairing rows an old version left) is a data migration DM_YYYYMMDD_Description run once per environment and recorded, not a microflow called straight from the After startup microflow; work every start needs again (SAML, OIDC, MCP or push-notification initialisation, repairs that can recur) stays in After startup. Recognise it: an ASU_ microflow (or any non-DM_ microflow) called from the After startup microflow whose documentation or name says one-off, seed, backfill, relink, migrate, idempotent, 'only existing data' or 'the next start finds nothing'. A recommendation (worth knowing, not a risk, no P level): the team may have chosen the direct call on purpose; say what it is and propose the migration.
 
-**Source.** MxScout `skills/mendix-describe/reference/risk-levels.md (P3, the note after it); MxCraft build rule 5.18`
+**Source.** MxScout `skills/mendix-describe/reference/risk-levels.md (P3, the note after it)`
 
 ## Conventions — no check
 

@@ -883,6 +883,8 @@
     accountParam(ix, model, out.findings, ctx);
     authLoose(ix, model, out.findings);
     subCallable(ix, model, out.findings, ctx);
+    rolesUnused(ix, model, out, ctx);
+    serviceRolePages(ix, model, out.notes, ctx);
     var said = {};
     out.findings = out.findings.filter(function (f) { if (said[f.text]) return false; said[f.text] = true; return true; });
     var order = { P1: 0, P2: 1, P3: 2 };
@@ -1816,6 +1818,63 @@
         doubts: ['Whether any argument a caller could choose reaches somebody else’s data.'],
         text: andList(who.map(function (x) { return '"' + x + '"'; })) + ' may call ' + f.qualifiedName + ' from the browser, although only microflows call it: it ' + (writes ? 'stores' : '') + (writes && sends ? ' and ' : '') + (sends ? 'sends' : '') +
           ' with whatever arguments the caller gives, and names no current user. A microflow only other microflows call needs no allowed roles.' });
+    });
+  }
+
+  // ---------- allowed roles on a microflow nothing in the client calls (MXS-305) ----------
+  // Allowed roles say who may call a microflow from the browser; a microflow only the server runs — called by other
+  // microflows, a scheduled event, After startup, an event handler — runs whatever roles it has. Roles on it open a
+  // way in nobody uses: the console calls it with any arguments. Our rule, derived from that mechanism: the Mendix
+  // documentation explains it but does not word it as a recommendation. A cleanup item, never a risk.
+  // The callers that run on the server; anything else (a page, snippet, layout, nanoflow, menu, navigation, a
+  // published REST, OData or web service, its authentication microflow, a kind we do not know) is a client trigger.
+  var SERVER_CALLERS = { microflow: 1, 'scheduled event': 1, 'App Settings': 1, rule: 1, 'domain model': 1, workflow: 1,
+    'import mapping': 1, 'export mapping': 1, queue: 1 };
+  function rolesUnused(ix, model, out, ctx) {
+    if (!model.meta || !model.meta.knowsCallSites || !ix.userRoles.length) return;
+    var said = {};
+    out.findings.forEach(function (f) { if (f.kind === 'sub-callable') said[f.flow] = true; });
+    out.notes.forEach(function (n) { if (n.kind === 'role-wider') said[n.flow] = true; });
+    (model.microflows || []).forEach(function (f) {
+      if (!f || !f.qualifiedName || said[f.qualifiedName] || inMarket(ctx, f.qualifiedName) || f.url) return;
+      var cb = f.calledBy || [];
+      if (cb.some(function (c) { return !c || !SERVER_CALLERS[c.kind]; })) return;
+      var who = plainCallers(ix, f, ctx);
+      if (!who.length) return;
+      var kinds = uniq(cb.map(function (c) { return c.kind; }));
+      var by = !cb.length ? 'nothing calls it'
+        : 'only ' + andList(kinds.map(function (k) { return k === 'App Settings' ? 'After startup' : k === 'domain model' ? 'an event handler' : k + 's'; })) + ' call it';
+      out.notes.push({ kind: 'roles-unused', module: f.module || f.qualifiedName.split('.')[0], flow: f.qualifiedName, roles: who.sort(), callers: kinds,
+        doubts: model.meta.readsFlowUrls ? [] : ['This model was read before MxScout read microflow URLs: one of these may have a URL of its own.'],
+        text: andList(who.map(function (x) { return '"' + x + '"'; })) + ' may call ' + f.qualifiedName + ' from the browser, yet ' + by +
+          ': no page, nanoflow, menu or published service does. Allowed roles on it only let the console call it.' });
+    });
+  }
+
+  // ---------- a role a published service lets in by password that also opens pages (MXS-305) ----------
+  // A REST or OData service that accepts Basic authentication and not the browser session is called by another
+  // system with a user name and password. When the user role that holds its module role also opens pages, that
+  // password signs in to the application as well, and the people who use the role may call the service. An
+  // integration account should hold a user role that opens no page. Not for a SOAP web service: it is not gated by
+  // roles. Never about a role that administers the application.
+  function serviceRolePages(ix, model, notes, ctx) {
+    var admins = (ctx && ctx.admins) || {};
+    var byPassword = (model.publishedServices || []).filter(function (s) {
+      var a = (s && s.authentication) || [];
+      return s && (s.kind === 'REST' || s.kind === 'OData') && a.indexOf('Basic') !== -1 && a.indexOf('Session') === -1 && (s.allowedModuleRoles || []).length;
+    });
+    if (!byPassword.length) return;
+    ix.userRoles.forEach(function (u) {
+      if (admins[u.name]) return;
+      var holds = function (mrs) { return (mrs || []).some(function (m) { return u.moduleRoles.indexOf(m) !== -1; }); };
+      var services = byPassword.filter(function (s) { return holds(s.allowedModuleRoles); });
+      if (!services.length) return;
+      var pages = (model.pages || []).filter(function (p) { return p && holds(p.allowedModuleRoles); }).length;
+      if (!pages) return;
+      var names = services.map(function (s) { return s.qualifiedName || s.name; }).sort();
+      notes.push({ kind: 'service-role-pages', userRole: u.name, services: names, pages: pages,
+        text: '"' + u.name + '" calls ' + andList(names) + ' with a user name and password, and opens ' + pages + ' page' + (pages > 1 ? 's' : '') +
+          ': the account an integration signs in with is also a way in to the application, and the people who hold the role may call the service' + (names.length > 1 ? 's' : '') + '.' });
     });
   }
 

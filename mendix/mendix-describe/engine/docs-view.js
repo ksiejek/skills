@@ -1669,7 +1669,7 @@
           ver ? [_('Version'), (ver.branch ? ver.branch + ' @ ' : '') + ver.short, [ver.date ? fmtDate(ver.date).slice(0, 10) : null, ver.message ? '“' + ver.message + '”' : null].filter(Boolean).join(' · ') || null] : null,
           [_('Model read'), data.modelReadAt ? modelRead(data) : _('unknown')],
           // Team: when the watcher last looked at the repository, so a project checked with nothing new still says so.
-          data.scan ? [_('Last scan')].concat(lastScan(data)) : null,
+          data.scan ? scanFact(data, opts) : null,
           [_('Modules'), k.modules, k.marketplace ? '+' + k.marketplace + ' Marketplace' : _('all own'), { view: 'modules' }, null, pk.modules],
           [_('Microflows'), k.microflows, null, { view: 'refs', seg: 'microflow', key: null }, null, pk.microflows],
           [_('Nanoflows'), k.nanoflows, null, { view: 'refs', seg: 'nanoflow', key: null }, null, pk.nanoflows],
@@ -1701,7 +1701,12 @@
             h('div', { class: 'dx-glance-h', text: _('At a glance') }),
             h('dl', null, facts.map(function (f) {
               var v = [String(f[1]), f[2] ? h('span', { class: 'dx-glance-sub', text: ' · ' + f[2] }) : null, f[5] ? h('span', { class: 'dx-glance-plan', title: _('Planned in an open story, not in the model yet'), text: ' ' + _('+{0} in plan', [f[5]]) }) : null];
-              return [h('dt', { text: f[0] }), h('dd', { class: f[4] || null }, f[3] ? ln(f[3], { class: 'dx-glance-v' }, v) : v)];
+              // f[6]: a link out of the documentation to MxScout's own page (the Last scan row → Changes); only the live app passes one.
+              var to = f[6] ? h('a', { class: 'dx-glance-v', href: f[6].href, onclick: function (e) {
+                if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault(); f[6].open();
+              } }, v) : null;
+              return [h('dt', { text: f[0] }), h('dd', { class: f[4] || null }, to || (f[3] ? ln(f[3], { class: 'dx-glance-v' }, v) : v))];
             }))
           ])
         ]);
@@ -3868,6 +3873,14 @@
     }
     function modelRead(data, of) { return data.modelReadAt ? (of ? 'model of ' : '') + fmtDate(data.modelReadAt) : of ? 'model date unknown' : 'unknown'; } // when it was read, never when this was drawn
     // data.scan (a Team server's watcher, docs-data.js) in words: [when, what it found].
+    // The "Last scan" row: its words, and in the live app a link to the project's Changes page (opts.changes) with
+    // how many commits are new for this person. The exported file has no opts.changes, so no link that would lead nowhere.
+    function scanFact(data, opts) {
+      var w = lastScan(data), chg = data.scan.none || !opts.changes ? null : opts.changes();
+      var note = w[1];
+      if (chg && chg.count > 0) note = (note ? note + ' · ' : '') + _('{0} new for you', [chg.count]);
+      return [_('Last scan'), w[0], note, null, null, null, chg];
+    }
     function lastScan(data) {
       var s = data.scan;
       if (s.none) return [_('not watched'), _('no watcher follows this project')];

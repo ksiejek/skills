@@ -15,7 +15,7 @@
  *
  * LEVELS, from the register each check already has (risk-levels.md):
  *   FINDING about data or accounts        → P1 (or the check's own P1/P2)
- *   FINDING about a setting (Prototype security, a weak demo password,
+ *   FINDING about a setting (Prototype security, strict mode off,
  *     a user role with no module role)    → P2
  *   TO VERIFY — what a check suspects and the model does not prove (a page
  *     condition that may be a setting, a check MxScout cannot read in front
@@ -49,7 +49,7 @@
 
   // The checks, by id: what each is about, for the --md output and the catalogue.
   var CHECKS = {
-    'security-level': 'Security level', 'demo-password': 'Demo user password', 'role-no-module-role': 'User role without module roles',
+    'security-level': 'Security level', 'role-no-module-role': 'User role without module roles',
     'strict-mode-off': 'Strict mode', 'page-url-check': 'Page URL check', 'role-manages-all': 'User role that manages every role',
     'service-open': 'Published service with nothing in front of it',
     'anon': 'Anonymous role (Mendix MXS003–MXS010)', 'selfreg': 'Self-registration', 'accounts': 'User accounts',
@@ -72,7 +72,9 @@
     'scope-delete-state': 'A delete right that does not name the state', 'guard-account-param': 'An account from the client is changed, or gets objects made for it',
     'role-manages-no-pages': 'A role that manages users and has no pages', 'services-many-modules': 'One user role opens the published services of several modules',
     'guard-auth-loose': 'An authentication microflow that matches a secret loosely', 'guard-sub-callable': 'A sub-microflow the client can call, that stores or sends',
-    'demo-admin': 'A demo user with the administrator’s role', 'access-text-open': 'A text or file store read in full'
+    'access-text-open': 'A text or file store read in full',
+    // MXS-305.
+    'flow-roles-unused': 'Allowed roles on microflows nothing in the client calls', 'service-role-pages': 'A role that calls a service by password and opens pages'
   };
 
   function str(v) { return v === null || v === undefined ? '' : String(v); }
@@ -119,7 +121,10 @@
   // are narrowed where the review found them pointing at the right place and judging wrongly, guard-same-entity is
   // switched off, and new checks cover what the review needed: access-self-grant, guard-scope-set, guard-account-param,
   // guard-sub-callable, guard-auth-loose, scope-delete-state, access-text-open, accounts-manager-no-pages,
-  // services-many-modules and demo-admin. A risk of a changed check these rules no longer give is withdrawn (NARROWED6).
+  // services-many-modules and demo-admin (dropped since, below). A risk of a changed check these rules no longer give is withdrawn (NARROWED6).
+  // Still 6 (2026-12-03, MXS-304): demo-password and demo-admin are gone — Mendix creates demo users only when the app
+  // runs locally or in a Free App, so neither is ever a risk on a server; a saved risk of either is withdrawn (GONE6).
+  // RULES is not raised for it: every lead's hash carries RULES, so a new number would mark every decision on a lead stale.
   var RULES = 6;
 
   // ---------- what a password judgement says (security.js draws it) ----------
@@ -153,18 +158,8 @@
         'Set the project’s security level to Production in App Security, and give every module role the entity access its pages need.');
     }
     if (s) {
-      (s.demoUsers || []).forEach(function (u) {
-        var v = passwordVerdict(u.password, u.passwordSet);
-        if (v.weak) add('demo-password', u.userName, 'finding', 'P2', 'Demo account ' + u.userName + ' has a weak password — ' + v.reason,
-          'Give the demo user a password this project’s own policy accepts, or switch demo users off — they can still sign in where they were once created.');
-      });
       // Rules 6 (C15.1): a finding, P2 — strict mode off is what turns every hidden button into an open action.
       if (s.strictMode === false) add('strict-mode-off', 'project', 'finding', 'P2', 'Strict mode is off — the client may call any microflow and fetch any data its role allows, not only what the pages offer, so every button a page hides is an open action.', 'Switch strict mode on in App Security, after checking that the pages fetch only what they define.');
-      // N11 (rules 6): a demo user that holds the administrator's role, while demo users are on.
-      if (s.demoUsersEnabled && s.adminUserRole) (s.demoUsers || []).forEach(function (u) {
-        if (u && (u.userRoles || []).indexOf(s.adminUserRole) !== -1) add('demo-admin', u.userName, 'note', 'P3', 'Demo user ' + u.userName + ' holds the administrator’s role "' + s.adminUserRole + '"',
-          'Fix in App Security: take the administrator’s role off the demo user, or switch demo users off. Where demo users were once created they can still sign in, with every right the administrator has.');
-      });
       if (s.strictPageUrlCheck === false) add('page-url-check', 'project', 'note', 'P3', 'Page URLs are not checked strictly.', 'Switch the strict page URL check on in App Security.');
     }
     (model.userRoles || []).forEach(function (r) {
@@ -269,11 +264,6 @@
       case 'security-level':
         say({ do: 'set', in: APP_SECURITY, setting: 'Security level', value: 'Production', text: 'Set Security level to Production.' });
         say({ do: 'give', in: 'each module’s Security › Entity access', text: 'Give every module role the entity access its pages and flows need — mx check (or Studio Pro’s Errors pane) lists each rule that is missing.' });
-        break;
-      case 'demo-password':
-        r.manual = 'A password is chosen and typed by a person; an agent never writes one.';
-        say({ do: 'set', in: APP_SECURITY + ' › Demo users › ' + src.subject, setting: 'Password', text: 'Give demo user ' + src.subject + ' a password this project’s password policy accepts.' });
-        say({ do: 'set', in: APP_SECURITY + ' › Demo users', setting: 'Enable demo users', value: 'No', text: 'Or switch demo users off — where they were once created they can still sign in, so remove those accounts there too.' });
         break;
       case 'role-no-module-role':
         r.decide = 'Which module roles the user role "' + src.subject + '" is for — or whether it goes.';
@@ -491,6 +481,12 @@
         say({ do: 'remove', in: APP_SECURITY + ' › User roles › ' + src.userRole + ' › Module roles', userRole: src.userRole, moduleRole: src.moduleRole,
           text: 'Take ' + src.moduleRole + ' off the user role "' + src.userRole + '".' });
         say({ do: 'give', in: APP_SECURITY + ' › User roles', moduleRole: src.moduleRole, text: 'Give ' + src.moduleRole + ' to the administrator’s user role, or to a user role for whoever really runs ' + str(src.module) + '.' });
+        break;
+      case 'service-role-pages':
+        r.decide = 'Which account the other system signs in with, and whether people use "' + str(src.userRole) + '" too.';
+        say({ do: 'give', in: APP_SECURITY + ' › User roles', text: 'Add a user role for the integration that holds only the module roles of ' + list(src.services || []) + ' and opens no page, and give it to the account the other system signs in with.' });
+        say({ do: 'remove', in: APP_SECURITY + ' › User roles › ' + str(src.userRole) + ' › Module roles', userRole: src.userRole,
+          text: 'Take the module roles that open ' + list(src.services || []) + ' off "' + str(src.userRole) + '", once no person needs to call the service' + ((src.services || []).length > 1 ? 's' : '') + '.' });
         break;
       case 'market-unused':
         r.module = src.module || null;
@@ -740,6 +736,12 @@
         t.safe = 'The server refuses it.';
         break;
       }
+      case 'service-role-pages':
+        t.who = 'The account the other system signs in with, holding the role "' + str(src.userRole) + '"';
+        t.steps = ['Open the application in a browser and sign in with that account’s user name and password.'];
+        t.real = 'It signs in and ' + str(src.pages) + ' page' + (src.pages > 1 ? 's open' : ' opens') + ' for it: the integration’s password is also a way in to the application.';
+        t.safe = 'The account cannot sign in to the application, or no page opens for it.';
+        break;
       case 'market-admin':
         t.who = 'A user who has only the role "' + src.userRole + '"';
         t.steps = ['Sign in as that user.', 'Open what ' + src.moduleRole + ' grants: ' + (list((ix.pagesOf[src.moduleRole] || []).filter(function (q) { return entered[q] || src.module === 'Administration'; }).slice(0, 3)) || 'the pages of ' + src.module) + '.'];
@@ -758,12 +760,6 @@
         t.steps = ['Sign in. ' + CONSOLE.replace(/ › Console$/, '') + ' › Network.', 'Reload the page and open the session request (xas, action get_session_data).', 'Search its answer for ' + r.where[0] + '.'];
         t.real = 'The value is there, readable by everyone signed in.';
         t.safe = 'The constant is not in it.';
-        break;
-      case 'demo-password':
-        t.who = 'Anybody who can reach the application';
-        t.steps = ['Open the application’s sign-in page.', 'Sign in as ' + str(src.subject || r.where[0]) + ' with its demo password.'];
-        t.real = 'The sign-in works on the deployed application.';
-        t.safe = 'Demo users are off where the application runs.';
         break;
       default:
         t.who = src.userRole ? 'A user who has only the role "' + src.userRole + '"' : src.role ? 'A user who has the role "' + src.role + '"' : check === 'anon' || check === 'selfreg' ? 'Anybody, not signed in' : null;
@@ -853,7 +849,7 @@
 
     // The settings, in the band's words.
     settings(model).forEach(function (x) {
-      add(x.check, x.subject, x.register, x.level, x.check === 'demo-password' ? 'secrets' : 'access', x.text.replace(/\.$/, ''), x.text, x.fix, x.where, null, x);
+      add(x.check, x.subject, x.register, x.level, 'access', x.text.replace(/\.$/, ''), x.text, x.fix, x.where, null, x);
     });
 
     // The anonymous role, in Mendix's own codes.
@@ -980,6 +976,31 @@
       };
       g.findings.filter(function (f) { return NEW[f.kind]; }).forEach(function (f) {
         add(NEW[f.kind], f.flow, 'lead', null, 'access', TITLE[f.kind](f), f.text, FIX[f.kind](f), [f.flow].concat(f.entities || []).concat(f.service ? [f.service] : []), null, f);
+      });
+
+      // MXS-305: allowed roles on microflows nothing in the client calls — cleanup, one entry per module with the
+      // flows as places; never a risk, never counted. Flows guard-sub-callable or guard-role-wider names are left out
+      // (guards.js rolesUnused).
+      var unused = {}, mods = [];
+      g.notes.filter(function (n) { return n.kind === 'roles-unused'; }).forEach(function (n) {
+        if (!unused[n.module]) { unused[n.module] = []; mods.push(n.module); }
+        unused[n.module].push(n);
+      });
+      mods.forEach(function (m) {
+        var ns = unused[m], flows = ns.map(function (n) { return n.flow; });
+        add('flow-roles-unused', m, 'cleanup', null, 'access',
+          ns.length + ' microflow' + (ns.length > 1 ? 's' : '') + ' in ' + m + ' ' + (ns.length > 1 ? 'have' : 'has') + ' allowed roles, and nothing in the client calls ' + (ns.length > 1 ? 'them' : 'it'),
+          ns.map(function (n) { return n.text; }).join('\n') + (ns[0].doubts && ns[0].doubts.length ? '\n' + ns[0].doubts[0] : ''),
+          'Take every role off Allowed roles of ' + (ns.length > 1 ? 'these microflows' : flows[0]) + ': a microflow only the server runs needs none — unless a deep link or Java code calls it by name.', flows);
+      });
+
+      // MXS-305: a user role a REST or OData service lets in by password that also opens pages — a P2 finding (Karol,
+      // 2026-12-03: an integration account belongs in a user role of its own).
+      g.notes.filter(function (n) { return n.kind === 'service-role-pages'; }).forEach(function (n) {
+        add('service-role-pages', n.userRole, 'finding', 'P2', 'access',
+          '"' + n.userRole + '" calls ' + list(n.services) + ' by password and opens ' + n.pages + ' page' + (n.pages > 1 ? 's' : ''), n.text,
+          'Give the integration a user role of its own that holds only the module roles of ' + list(n.services) + ' and opens no page; people keep a role that calls no service by password.',
+          n.services, null, Object.assign({ evidence: [n.text] }, n));
       });
     }
 
@@ -1327,6 +1348,9 @@
       if (/^(secret-constant|constant-note)$/.test(check)) {
         if (consts.all) why = 'the constants were not read from this model';
         else Object.keys(consts.keys).forEach(function (k) { if (!why && riskId(check, k.slice(10)) === id) why = k.slice(10) + ': ' + consts.keys[k]; });
+      } else if (check === 'flow-roles-unused') {
+        if (!model.meta || !model.meta.knowsCallSites) why = 'this model was read before MxScout looked at what calls each flow';
+        else if (!roles) why = 'this model carries no user roles';
       } else if (/^guard-/.test(check)) {
         if (!anyGraph) why = 'this model carries no microflow drawings';
         else if (byId[id] && !drawn(byId[id])) why = byId[id].qualifiedName + ' has no drawing in this model';
@@ -1336,9 +1360,9 @@
         else if (!roles) why = 'this model carries no user roles';
       } else if (/^access-/.test(check)) {
         if (!anyActivity) why = 'this model carries no flow activity';
-      } else if (/^(security-level|demo-password|strict-mode-off|page-url-check|anon|demo-admin)$/.test(check)) {
+      } else if (/^(security-level|strict-mode-off|page-url-check|anon)$/.test(check)) {
         if (!model.security) why = 'the security settings were not read from this model';
-      } else if (/^(role-no-module-role|role-manages-all|admin-wide-access|role-manages-no-pages|services-many-modules|accounts|selfreg|market-admin|market-role-unused)$/.test(check)) {
+      } else if (/^(role-no-module-role|role-manages-all|admin-wide-access|role-manages-no-pages|services-many-modules|service-role-pages|accounts|selfreg|market-admin|market-role-unused)$/.test(check)) {
         if (!roles) why = 'this model carries no user roles';
       } else if (check === 'advisory' && advisory) why = advisory;
       if (why) out[id] = 'not checked this time — ' + why + '; kept as it was';
@@ -1358,6 +1382,7 @@
     creates: 'a “Create list” is no longer counted as creating an object',
     roles: 'a flow is no longer counted for a role that may not call it, or that sees nothing which runs it; a non-persistable entity needs no create or delete right; and an entity this model does not carry says nothing about a missing one',
     rules6: 'what a check suspects and the model does not prove is a lead for the risk skill, not a risk; performance, code quality, personal data and cleanup are lists of their own; and the checks are narrowed to what the review of a real application found real (rules 6)',
+    demo: 'Mendix creates demo users only when the application runs locally on the developer’s machine or in a Free App environment, so on a server the account does not exist and a check on demo users is never a risk',
     rules5: 'a microflow is weighed against the calling role’s own access rules instead of against the page, and nothing is said about a role that administers the application, a non-persistable entity’s create and delete rights, a wizard’s helper form, a toggle’s own icon, a decision that cannot come out both ways, or “does for a role what its rules do not allow”'
   };
   // The two checks rules 5 stopped giving ALTOGETHER: an id of either is withdrawn by the rules, always — the
@@ -1373,6 +1398,10 @@
   var NARROWED6 = { 'guard-escalation': 1, 'guard-page-hides': 1, 'guard-role-wider': 1, 'guard-same-entity': 1, 'service-op-unscoped': 1, 'logic-note': 1,
     'access-not-inherited': 1, 'accounts': 1, 'secret-attribute': 1, 'secret-constant': 1, 'scope-write': 1, 'scope-delete': 1, 'scope-note': 1,
     'access-wider': 1, 'access-unused': 1, 'access-unwritten': 1, 'access-fails': 1, 'access-finds-nothing': 1, 'market-admin': 1, 'market-unused': 1 };
+  // The checks dropped on 2026-12-03 (MXS-304), still under rules 6: a weak demo password and a demo user with the
+  // administrator's role. They are no longer in CHECKS, so checkOf() does not know their ids; an id of either is
+  // withdrawn by the rules, always (CAUSE.demo).
+  var GONE6 = /^mx-(demo-password|demo-admin)(-|$)/;
   // `ids`: the risks known before (decided, kept), when the caller has them — part() does.
   function withdrawn(model, ids) {
     model = model || {};
@@ -1438,6 +1467,7 @@
     Object.keys(base).forEach(function (k) { out[k] = base[k]; });
     ids.forEach(function (id) {
       if (!id || now[id] || out[id]) return;
+      if (GONE6.test(id)) { out[id] = 'withdrawn by a change in MxScout’s rules (rules ' + RULES + '): ' + CAUSE.demo + ' — the model did not change'; return; }
       var c = checkOf(id);
       if (c && NARROWED[c]) out[id] = 'withdrawn by a change in MxScout’s rules (rules ' + RULES + '): ' + CAUSE.rules5 + ' — the model did not change';
       else if (c && NARROWED6[c]) out[id] = 'withdrawn by a change in MxScout’s rules (rules ' + RULES + '): ' + CAUSE.rules6 + ' — the model did not change';
