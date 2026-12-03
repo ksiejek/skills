@@ -161,6 +161,11 @@ daje własny moduł aplikacji), `Administration.AppUser`, własne dokumenty w `A
    który podmienia moduł w całości i niczego w nim nie dopisuje. Commit aplikacji zmieniający `themesource/rabendesign`
    musi być w całości równy paczce danej wersji. Wzór błędu: Intercom INT-89, INT-95–102 i INT-107 poprawiały style
    prosto w RabenDesign; sprząta to ticket INT-120.
+9. Fonty (Karol, 2026-12-03, RDS-29): tekst interfejsu (tabele, pola, przyciski, menu, etykiety, chipy) w **Inter**,
+   nagłówki (h1–h5, display, tytuł pageheadera, tytuł popupu i modala, nagłówek logowania) w **Barlow**. Barlow w małych
+   pogrubionych tekstach jest wąski i źle się czyta. Tokeny w RDS: `$rb-font` (Inter) i `$rb-font-head` / `--rb-font-head`
+   (Barlow), oba fonty jako woff2 w module, bez CDN. Aplikacja nie ustawia własnego `font-family` ani nie wczytuje fontów:
+   bierze je z RabenDesign (od 1.11.0; podmiana w aplikacjach: LIC-142, INT-150, HQ-7, OV-7).
 
 ## 6. Znane pułapki
 
