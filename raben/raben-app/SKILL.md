@@ -136,6 +136,11 @@ daje własny moduł aplikacji), `Administration.AppUser`, własne dokumenty w `A
      zasada bez wyjątków (Karol, 2026-11-19, LIC-47 „Kupione” bez filtra): każda kolumna, która pokazuje wartość, ma filtr
      – tekst, liczba (filtr liczbowy z operatorem), data, drop-down dla enumeracji i powiązań; bez filtra tylko kolumna
      ikon/akcji. Brak filtra w narzędziach budowy to luka narzędzia do nauczenia, nie powód, żeby kolumnę zostawić bez filtra;
+   - drop-down filtra mówi tymi samymi słowami co kolumna (Karol, 2026-12-03, LIC-133): gdy kolumna Boolean pokazuje
+     własne etykiety (znacznik „Otwarty” / „Rozwiązany”, „Aktywny” / „Nieaktywny”), filtr nie zostaje na automatycznych
+     Tak / Nie. W Drop-down filter *Automatic options* = No, a w *Options* dwie pozycje: *Caption* jak w kolumnie (tekst
+     w języku domyślnym + tłumaczenia), *Value* `'true'` i `'false'` (wyrażenie String). Tak samo enumeracja pokazana
+     w kolumnie innymi słowami niż jej podpisy;
    - kolumna z ikonami ma szerokość ikon (*Column width* Auto-fit content, nigdy Auto-fill); tabela bez ikon w wierszach
      nie ma pustej kolumny na końcu: *Column hiding* = No (inaczej przycisk wyboru kolumn dostaje własną pustą kolumnę),
      i żadnej kolumny z pustym nagłówkiem i pustymi komórkami (Karol, 2026-11-30, odbiór stron Intercom: „jak nie ma ikon,
