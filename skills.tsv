@@ -12,6 +12,7 @@ mendix-describe	active	Skills/mendix/mendix-describe	engine/ is generated from M
 mendix-brief	active	Skills/mendix/mendix-brief
 mendix-change-proposal	active	MxCore/skills/mendix-change-proposal	Mx Core is the source (2026-12-04); was Skills/mendix/mendix-change-proposal
 mendix-testcases	active	Skills/mendix/mendix-testcases
+mendix-regression	active	Skills/mendix/mendix-regression	Opus skill (model: opus); regression cases for MxScout, MXS-346
 mendix-nightly	active	MxCore/skills/mendix-nightly	Mx Core is the source (2026-12-04); was Skills/mendix/mendix-nightly
 mendix-comments	active	MxCore/skills/mendix-comments	Mx Core is the source (2026-12-04); was Skills/mendix/mendix-comments
 mendix-risk	active	MxCore/skills/mendix-risk	Mx Core is the source (2026-12-04); was Skills/mendix/mendix-risk
@@ -36,6 +37,7 @@ mendix-describe	copy	MxScout/skills/mendix-describe	MxScout ships it (/api/skill
 mendix-brief	copy	MxScout/skills/mendix-brief	MxScout ships it (skills/install.sh)
 mendix-change-proposal	copy	MxScout/skills/mendix-change-proposal	MxScout ships it (skills/install.sh)
 mendix-testcases	copy	MxScout/skills/mendix-testcases	MxScout ships it (skills/install.sh)
+mendix-regression	copy	MxScout/skills/mendix-regression	MxScout serves it to a Team server's agents (read_skill regression); not in skills/install.sh
 mendix-nightly	copy	MxScout/skills/mendix-nightly	MxScout serves it to a Team server's agents (read_skill nightly); not in skills/install.sh
 mendix-comments	copy	MxScout/skills/mendix-comments	MxScout serves it to a Team server's agents (read_skill comments); not in skills/install.sh
 mendix-risk	copy	MxScout/skills/mendix-risk	MxScout ships it (read_skill risk, skills/install.sh)

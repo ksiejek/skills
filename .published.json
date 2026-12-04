@@ -17,5 +17,6 @@
   "MxScout/skills/mendix-nightly": "85bbc9b3cf6c4d92f1e4efe78561f6889bfe9d09546c43f799bc14827b347449",
   "MxScout/skills/mendix-comments": "689510285cd10072a8469115eb653d3ae8f75b0e52e0f3d0d3e629ff7c576b0f",
   "MxScout/skills/mendix-risk": "ecdd46a5aabd4af3951088ae5c2215fd49a954e64cef07b1c8990ca6374dddff",
-  "MxScout/skills/mendix-compare": "07dcffe77072298bc98989207582c1e3f7699bf151b29359e3d5e570cd91785a"
+  "MxScout/skills/mendix-compare": "07dcffe77072298bc98989207582c1e3f7699bf151b29359e3d5e570cd91785a",
+  "MxScout/skills/mendix-regression": "aa3da7f74d375fdb722f706777cb02391d17c3a86372e3fc241f3a25572ddf77"
 }
