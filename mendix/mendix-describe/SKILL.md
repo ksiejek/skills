@@ -427,7 +427,7 @@ The pack is large (a real app is ~1.7 MB, ~470k tokens). Never read it whole.
 3. **One module at a time.** Read only that module's line range (connected:
    `node agent.js module <Name> --out <work>/module.md`, then read that file). Write a part
    file `<work>/descriptions.<Module>.json` with a description of every listed
-   microflow and nanoflow, and of the module itself — its `story` first, then
+   microflow, nanoflow and workflow (`### WF`, see "A workflow" below), and of the module itself — its `story` first, then
    its `summary` from the story. Then the module's `notes` for a developer
    (`reference/module-notes.md`). Pages and entities are
    optional: describe the ones a business reader would look up (main screens,
@@ -983,6 +983,19 @@ entity.
   not "Retrieves OrderDB, checks OrderLine_Order, creates ConfirmationNote".
 - **One or two sentences per flow,** under 300 characters. It is shown in
   lists. The steps are already in the documentation; do not retell them.
+- **A workflow (`### WF` in the pack)** gets a short paragraph, not a line
+  (up to 4,000 characters, `"workflows"` in the file, `hash` copied from the
+  header). Say, in this order: what the process is for and which record it runs
+  on (`context:`); the steps in plain words, in the order a case goes through
+  them, with the branches (what happens on approve, on reject, above a limit);
+  **who gets each task** — the roles or the group the `users matching` /
+  `users from microflow` line selects, in the business's words ("a manager of the
+  request's region"), never the xpath; which screen the user works in (`page`);
+  and which microflows it calls and what they change. Keep the workflow, task
+  and microflow names as they are. Do not retell every activity; the steps are in
+  the documentation. MxScout shows the description with a trust status (ai when
+  you wrote it, verified or disputed when a person judged it) and finds it in
+  search ("approval") and in the MCP answers.
 - **Name what matters:** what starts it (a role, a page, a schedule), the
   record it acts on, the outcome. Mention a condition only if it changes what
   happens ("only a clerk of the order's region may…").

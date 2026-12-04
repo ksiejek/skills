@@ -292,6 +292,10 @@
     var sched = {}, serv = {};
     (d.scheduled || []).forEach(function (s) { var i = s.name.indexOf('.'); (sched[s.name.slice(0, i)] = sched[s.name.slice(0, i)] || []).push([s.name.slice(i + 1), s.schedule, s.enabled]); });
     (d.services || []).forEach(function (s) { var i = s.name.indexOf('.'); (serv[s.name.slice(0, i)] = serv[s.name.slice(0, i)] || []).push([s.name.slice(i + 1), s.kind]); });
+    // [name, context entity, steps, user tasks] per module; `wf` only on a module that has workflows. A described workflow
+    // adds its description and 1 when the workflow changed since it was written, as a fifth and sixth part.
+    var wfs = {};
+    (d.workflows || []).forEach(function (w) { var i = w.name.indexOf('.'); var row = [w.name.slice(i + 1), w.context, w.steps, w.tasks]; if (w.desc) row.push(w.desc, w.descStale ? 1 : 0); (wfs[w.name.slice(0, i)] = wfs[w.name.slice(0, i)] || []).push(row); });
     var aiMods = (d.ai && d.ai.modules) || {};
     return d.modules.map(function (m) {
       var n = m.name, items = [];
@@ -300,13 +304,15 @@
       });
       var ai = aiMods[n] || {};
       var rl = counter(risks.filter(function (r) { return r[5].length && moduleOf(r[5][0].split('|')[0]) === n; }).map(function (r) { return r[0]; }));
-      return {
+      var out = {
         n: n, mp: m.marketplace, sum: ai.summary === undefined ? null : ai.summary, story: ai.story === undefined ? null : ai.story,
         notes: (m.market ? [marketNote(m.market)] : []).concat((ai.notes || []).map(function (x) { return { title: x.title === undefined ? null : x.title, text: x.text === undefined ? null : x.text, items: x.items || [], table: x.table === undefined ? null : x.table }; })),
         items: items, ent: (m.entities || []).map(function (q) { return q.slice(q.indexOf('.') + 1); }),
         uses: uses[n] || {}, risk: [rl.get('P1'), rl.get('P2'), rl.get('P3')],
         sched: sched[n] || [], serv: serv[n] || []
       };
+      if (wfs[n]) out.wf = wfs[n].sort(function (a, b) { return a[0].localeCompare(b[0]); });
+      return out;
     });
   }
 

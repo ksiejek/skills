@@ -281,6 +281,8 @@
       snippets: [],
       javaActions: [], constants: [], enumerations: [],
       publishedServices: [], automation: [],
+      // Workflows$Workflow documents, read by readWorkflow (MXS-313).
+      workflows: [],
       // The project tree. `folders` carries the empty ones too, which is not
       // pedantry: in four measured projects 14 to 34 folders hold no document
       // at all, and they are named `#v1.0.0`, `_Version 11.1.0`,
@@ -2131,6 +2133,169 @@
     return english || first || null;
   }
 
+  // ---------------- workflows (MXS-313) ----------------
+  // A Workflows$Workflow is one unit holding the whole diagram as a tree:
+  // Flow.Activities in order, and every branch (a user task's outcomes, a
+  // decision's true/false, a parallel split's paths) carries its own nested
+  // Flow. There is no merge activity in the file — a path simply ends and
+  // the parent flow goes on. Shape read off the CRAFT-151 test project and
+  // the Mendix 11.12 metamodel; see test/fixtures/README.md.
+  var WORKFLOW_KIND = {
+    StartWorkflowActivity: 'start', EndWorkflowActivity: 'end',
+    SingleUserTaskActivity: 'userTask', MultiUserTaskActivity: 'multiUserTask',
+    ExclusiveSplitActivity: 'decision', ParallelSplitActivity: 'parallelSplit',
+    JumpToActivity: 'jump', CallMicroflowActivity: 'callMicroflow',
+    CallWorkflowActivity: 'callWorkflow', WaitForNotificationActivity: 'waitNotification',
+    WaitForTimerActivity: 'timer', AIAgentTaskActivity: 'aiAgentTask',
+    MergeActivity: 'merge', EndOfParallelSplitPathActivity: 'endOfPath',
+    EndOfBoundaryEventPathActivity: 'endOfPath', Annotation: 'annotation',
+    FloatingAnnotation: 'annotation'
+  };
+  // Not a step a person would count: the start and end markers, the
+  // implicit ends of a path and the sticky notes.
+  var WORKFLOW_NOT_A_STEP = { start: 1, end: 1, merge: 1, endOfPath: 1, annotation: 1 };
+
+  function shortType(type) { return String(type || '').replace(/^.*\$/, ''); }
+
+  // Microflows$StringTemplate: "Approval of Request {1}" plus the expression
+  // behind each {n}.
+  function workflowTemplate(t) {
+    if (!t || typeof t !== 'object') return null;
+    var text = typeof t.Text === 'string' ? t.Text : '';
+    var params = payload(t.Parameters).map(function (p) { return p && typeof p.Expression === 'string' ? p.Expression : ''; });
+    return text || params.length ? { text: text, params: params } : null;
+  }
+
+  function workflowTargeting(t) {
+    if (!t || typeof t !== 'object') return null;
+    var type = shortType(t['$Type']);
+    if (type === 'NoUserTargeting') return { kind: 'none' };
+    var group = /Group/.test(type);
+    if (/^XPath/.test(type)) return { kind: group ? 'group-xpath' : 'xpath', xpath: str(t, 'XPathConstraint') };
+    if (/^Microflow/.test(type)) return { kind: group ? 'group-microflow' : 'microflow', microflow: str(t, 'Microflow') };
+    return { kind: 'other', type: type };
+  }
+
+  function workflowMappings(list) {
+    return payload(list).filter(function (m) { return m && typeof m === 'object'; }).map(function (m) {
+      return { parameter: str(m, 'Parameter'), expression: typeof m.Expression === 'string' ? m.Expression : null };
+    });
+  }
+
+  function workflowOutcomeValue(o) {
+    var v = o ? o.Value : undefined;
+    if (typeof v === 'boolean') return v ? 'true' : 'false';
+    return typeof v === 'string' && v ? v : null;
+  }
+
+  function workflowFlow(flow) {
+    var list = flow && typeof flow === 'object' ? payload(flow.Activities) : [];
+    return list.filter(function (a) { return a && typeof a === 'object' && a['$Type']; }).map(workflowActivity);
+  }
+
+  function workflowActivity(a) {
+    var type = shortType(a['$Type']);
+    var kind = WORKFLOW_KIND[type] || 'other';
+    var out = { kind: kind, type: type, name: str(a, 'Name'), caption: str(a, 'Caption') };
+    if (kind === 'userTask' || kind === 'multiUserTask') {
+      out.taskName = workflowTemplate(a.TaskName);
+      out.taskDescription = workflowTemplate(a.TaskDescription);
+      out.page = a.TaskPage && typeof a.TaskPage === 'object' ? str(a.TaskPage, 'Page') : null;
+      out.targeting = workflowTargeting(a.UserTargeting);
+      out.dueDate = str(a, 'DueDate');
+      out.autoAssign = bool(a, 'AutoAssignSingleTargetUser', false);
+      var created = a.OnCreatedEvent && typeof a.OnCreatedEvent === 'object' ? a.OnCreatedEvent : null;
+      out.onCreatedMicroflow = created ? str(created, 'Microflow') : null;
+      if (kind === 'multiUserTask') out.awaitAllUsers = bool(a, 'AwaitAllUsers', false);
+    } else if (kind === 'decision') {
+      out.expression = typeof a.Expression === 'string' ? a.Expression : null;
+    } else if (kind === 'callMicroflow' || kind === 'aiAgentTask') {
+      out.microflow = str(a, 'Microflow');
+      out.parameters = workflowMappings(a.ParameterMappings);
+    } else if (kind === 'callWorkflow') {
+      out.workflow = str(a, 'Workflow');
+      out.async = bool(a, 'ExecuteAsync', false);
+      out.parameters = workflowMappings(a.ParameterMappings);
+    } else if (kind === 'jump') {
+      out.target = str(a, 'TargetActivity');
+    } else if (kind === 'timer') {
+      out.delay = str(a, 'Delay');
+    }
+    var outcomes = payload(a.Outcomes).filter(function (o) { return o && typeof o === 'object'; });
+    if (outcomes.length) {
+      out.outcomes = outcomes.map(function (o) { return { value: workflowOutcomeValue(o), flow: workflowFlow(o.Flow) }; });
+    }
+    var boundary = payload(a.BoundaryEvents).filter(function (b) { return b && typeof b === 'object'; });
+    if (boundary.length) {
+      out.boundaryEvents = boundary.map(function (b) {
+        return { type: shortType(b['$Type']), caption: str(b, 'Caption'), flow: workflowFlow(b.Flow) };
+      });
+    }
+    return out;
+  }
+
+  // Every activity, depth first, branches included.
+  function eachWorkflowActivity(flow, visit) {
+    (flow || []).forEach(function (act) {
+      visit(act);
+      (act.outcomes || []).forEach(function (o) { eachWorkflowActivity(o.flow, visit); });
+      (act.boundaryEvents || []).forEach(function (b) { eachWorkflowActivity(b.flow, visit); });
+    });
+  }
+
+  // What the workflow names by qualified name, wherever it sits: a call
+  // microflow, a targeting microflow, an event handler, a task or admin page,
+  // a called workflow. Read off the raw unit so nothing nested is missed.
+  function workflowRefs(raw) {
+    var found = { Microflow: new Set(), Page: new Set(), Workflow: new Set() };
+    (function walk(node, depth) {
+      if (!node || typeof node !== 'object' || depth > 60) return;
+      if (Array.isArray(node)) { node.forEach(function (x) { walk(x, depth + 1); }); return; }
+      Object.keys(node).forEach(function (k) {
+        var v = node[k];
+        if (found[k] && typeof v === 'string' && v.indexOf('.') > 0) found[k].add(v);
+        else if (v && typeof v === 'object') walk(v, depth + 1);
+      });
+    })(raw, 0);
+    function sorted(set) { return Array.from(set).sort(); }
+    return { microflows: sorted(found.Microflow), pages: sorted(found.Page), workflows: sorted(found.Workflow) };
+  }
+
+  function readWorkflow(raw, module, path) {
+    var parameter = raw.Parameter && typeof raw.Parameter === 'object' ? raw.Parameter : null;
+    var flow = workflowFlow(raw.Flow);
+    var steps = 0, userTasks = [];
+    eachWorkflowActivity(flow, function (act) {
+      if (!WORKFLOW_NOT_A_STEP[act.kind]) steps++;
+      if (act.kind === 'userTask' || act.kind === 'multiUserTask') {
+        userTasks.push({
+          name: act.name, caption: act.caption, multi: act.kind === 'multiUserTask',
+          taskName: act.taskName ? act.taskName.text : null, page: act.page, targeting: act.targeting,
+          outcomes: (act.outcomes || []).map(function (o) { return o.value; }).filter(Boolean),
+          dueDate: act.dueDate
+        });
+      }
+    });
+    var refs = workflowRefs(raw);
+    return {
+      module: module, name: raw.Name, qualifiedName: module + '.' + raw.Name, path: path || [],
+      title: str(raw, 'Title'), documentation: str(raw, 'Documentation'),
+      excluded: bool(raw, 'Excluded', false),
+      contextEntity: parameter ? str(parameter, 'Entity') : null,
+      contextName: parameter ? str(parameter, 'Name') : null,
+      workflowName: workflowTemplate(raw.WorkflowName),
+      workflowDescription: workflowTemplate(raw.WorkflowDescription),
+      adminPage: raw.AdminPage && typeof raw.AdminPage === 'object' ? str(raw.AdminPage, 'Page') : null,
+      dueDate: str(raw, 'DueDate'),
+      flow: flow,
+      eventSubProcesses: payload(raw.EventSubProcesses).filter(function (e) { return e && typeof e === 'object'; }).map(function (e) {
+        return { caption: str(e, 'Caption'), flow: workflowFlow(e.Flow) };
+      }),
+      steps: steps, userTasks: userTasks,
+      microflows: refs.microflows, pages: refs.pages, workflows: refs.workflows
+    };
+  }
+
   // ---------------- what the app exposes, and what runs with no user ------
   // Two questions the role filter cannot answer, because neither has a user
   // behind it. A published REST or OData service is reachable by whoever can
@@ -2913,6 +3078,8 @@
             // arrive with the newline somebody typed after it.
             parallelism: config && str(config, 'ParallelismExpression') ? String(config.ParallelismExpression).trim() : null
           });
+        } else if (ownerModule && type === 'Workflows$Workflow') {
+          result.workflows.push(readWorkflow(raw, ownerModule, at.path));
         } else if (ownerModule && /ViewEntitySourceDocument/.test(type)) {
           viewSources[ownerModule + '.' + raw.Name] = oqlOf(raw);
         } else if (type === 'Enumerations$Enumeration' && ownerModule) {

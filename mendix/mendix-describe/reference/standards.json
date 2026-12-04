@@ -723,6 +723,156 @@
         ],
         "mxscout": "public/guards.js"
       }
+    },
+    {
+      "id": "wf-task-broad",
+      "name": "A workflow user task targeted to every user or the guest role",
+      "registers": ["finding", "lead"],
+      "levels": ["P1", "P2"],
+      "theme": "access",
+      "owasp": "LCNC-SEC-02",
+      "riskId": "mx-wf-task-broad-<workflow>-<user task>",
+      "mendix": [],
+      "wrong": "A user task has no targeting, an empty XPath, or an XPath that names every role or the guest role, so the task inbox offers it to everyone. Weighed against who opens the task page: when the guest role opens it the risk is P1, when every role that does not administer the application opens it P2; when the page narrows who acts it is a lead.",
+      "standard": "Every user task targets the user roles (or the group) that make its decision — [System.UserRoles = '[%UserRole_<Role>%]'] — and its task page is visible for those roles and the workflow administrator only.",
+      "fix": "Set the user task's Targeting to an XPath that names the deciding user roles, and take every other module role off the task page's Visible for.",
+      "source": {
+        "mendix": [
+          { "title": "Workflows", "url": "https://docs.mendix.com/refguide/workflows/" },
+          { "title": "User Task", "url": "https://docs.mendix.com/refguide/user-task/" },
+          { "title": "Workflow Security", "url": "https://docs.mendix.com/refguide/workflow-properties/#security" }
+        ],
+        "mxscout": "public/secrisks.js",
+        "note": "MXS-315; the workflow security rules learnt building a test application (CRAFT-151)."
+      }
+    },
+    {
+      "id": "wf-task-page-open",
+      "name": "A task page that opens for roles the user task does not target",
+      "registers": ["finding", "note"],
+      "levels": ["P2", "P1", "P3"],
+      "theme": "access",
+      "owasp": "LCNC-SEC-02",
+      "riskId": "mx-wf-task-page-open-<workflow>-<user task>",
+      "mendix": [],
+      "wrong": "The task page of a user task targeted by role is visible for module roles held by user roles the task does not target, that neither administer the application nor workflows. At Production security Mendix's own access rule on System.WorkflowUserTask shows each user only the tasks targeted or assigned to them, so it is worth knowing (P3); below Production the page may be opened on any task (P2, P1 for the guest role).",
+      "standard": "A task page is visible for the module roles of the user roles its task targets and for the workflow administrator's role, nothing else.",
+      "fix": "On the task page, Properties › Visible for, keep only the targeted roles' module roles and the workflow administrator's role.",
+      "source": {
+        "mendix": [
+          { "title": "Workflows", "url": "https://docs.mendix.com/refguide/workflows/" },
+          { "title": "User Task", "url": "https://docs.mendix.com/refguide/user-task/" },
+          { "title": "Workflow Security", "url": "https://docs.mendix.com/refguide/workflow-properties/#security" }
+        ],
+        "mxscout": "public/secrisks.js",
+        "note": "MXS-315; the workflow security rules learnt building a test application (CRAFT-151)."
+      }
+    },
+    {
+      "id": "wf-admin-broad",
+      "name": "A workflow administrator role held by a role that decides tasks, by everyone or by guests",
+      "registers": ["finding", "lead"],
+      "levels": ["P1", "P2"],
+      "theme": "access",
+      "owasp": "LCNC-SEC-02",
+      "riskId": "mx-wf-admin-broad-<module role>",
+      "mendix": [],
+      "wrong": "A module role that administers workflows — named so, opening a workflow's admin page, or allowed on a flow that aborts, retries, jumps or locks instances — is held by a user role that does not administer the application and that is targeted by a user task (it can jump past the next approval), by every such role, or by the guest role (P1). Known only by its name, it is a lead.",
+      "standard": "Workflow administration (abort, retry, jump, lock) belongs to a user role of its own for the few operators who fix failed instances, never to the roles that decide the tasks.",
+      "fix": "Take the workflow administrator module role off the user roles that decide tasks (and off the guest role), and give it to a user role for the operators.",
+      "source": {
+        "mendix": [
+          { "title": "Workflows", "url": "https://docs.mendix.com/refguide/workflows/" },
+          { "title": "User Task", "url": "https://docs.mendix.com/refguide/user-task/" },
+          { "title": "Workflow Security", "url": "https://docs.mendix.com/refguide/workflow-properties/#security" }
+        ],
+        "mxscout": "public/secrisks.js",
+        "note": "MXS-315; the workflow security rules learnt building a test application (CRAFT-151)."
+      }
+    },
+    {
+      "id": "wf-task-page-closed",
+      "name": "A targeted role that cannot open its task page or read the workflow context",
+      "registers": ["quality"],
+      "levels": [],
+      "theme": "logic",
+      "owasp": "LCNC-SEC-05",
+      "riskId": "mx-wf-task-page-closed-<workflow>-<user task>",
+      "mendix": [],
+      "wrong": "A user task targets a user role that holds none of the module roles its task page is visible for, or has no task page, or — at Production security — the role has no access rule on the workflow's context entity: the task waits in the inbox and nobody can complete it.",
+      "standard": "The task page is visible for the targeted users' module roles and the workflow administrator's, and the targeted role may read the context entity.",
+      "fix": "Add the targeted roles' module roles to the task page's Visible for and give them read access on the context entity, limited by XPath where it should be.",
+      "source": {
+        "mendix": [
+          { "title": "Workflows", "url": "https://docs.mendix.com/refguide/workflows/" },
+          { "title": "User Task", "url": "https://docs.mendix.com/refguide/user-task/" }
+        ],
+        "mxscout": "public/secrisks.js",
+        "note": "MXS-315; the workflow security rules learnt building a test application (CRAFT-151)."
+      }
+    },
+    {
+      "id": "wf-targeting-empty",
+      "name": "A user task whose targeting names a role the app does not have",
+      "registers": ["quality"],
+      "levels": [],
+      "theme": "logic",
+      "owasp": "LCNC-SEC-05",
+      "riskId": "mx-wf-targeting-empty-<workflow>-<user task>",
+      "mendix": [],
+      "wrong": "The targeting XPath of a user task names a user role ([%UserRole_X%]) App Security does not define, so it finds nobody — and a user task with nobody targeted fails the workflow instance.",
+      "standard": "Targeting never comes out empty: it names user roles the app has, or a group, and is checked again when a role is renamed.",
+      "fix": "Change the targeting to a user role App Security has, or target a group.",
+      "source": {
+        "mendix": [
+          { "title": "Workflows", "url": "https://docs.mendix.com/refguide/workflows/" },
+          { "title": "User Task", "url": "https://docs.mendix.com/refguide/user-task/" }
+        ],
+        "mxscout": "public/secrisks.js",
+        "note": "MXS-315; the workflow security rules learnt building a test application (CRAFT-151)."
+      }
+    },
+    {
+      "id": "wf-current-user",
+      "name": "A workflow that reads the current user",
+      "registers": ["quality"],
+      "levels": [],
+      "theme": "logic",
+      "owasp": "LCNC-SEC-05",
+      "riskId": "mx-wf-current-user-<workflow>",
+      "mendix": [],
+      "wrong": "[%CurrentUser%] or $currentUser appears in a workflow's targeting, a decision, a task's name or description, a microflow call's parameters, or a microflow the workflow calls: the workflow engine runs as System, with no signed-in user, so the value is empty.",
+      "standard": "A workflow keeps the people it needs on its context (an association set when it starts) and never reads the current user.",
+      "fix": "Store the person on the workflow context when the workflow starts, and read it from there instead of the current user.",
+      "source": {
+        "mendix": [
+          { "title": "Workflows", "url": "https://docs.mendix.com/refguide/workflows/" },
+          { "title": "User Task", "url": "https://docs.mendix.com/refguide/user-task/" }
+        ],
+        "mxscout": "public/secrisks.js",
+        "note": "MXS-315; the workflow security rules learnt building a test application (CRAFT-151)."
+      }
+    },
+    {
+      "id": "wf-no-admin",
+      "name": "Workflows with no administrator role",
+      "registers": ["quality"],
+      "levels": [],
+      "theme": "logic",
+      "owasp": "LCNC-SEC-05",
+      "riskId": "mx-wf-no-admin-app",
+      "mendix": [],
+      "wrong": "The application has workflows and no module role that administers them — none named so, none opening a workflow admin page, none allowed on a flow that aborts, retries or jumps instances: when an instance fails, only a developer can fix it.",
+      "standard": "A WorkflowAdmin module role, with the admin pages (or Workflow Commons'), is given to a user role for the operators.",
+      "fix": "Add a workflow administrator module role with the admin pages, and give it to a user role for the operators.",
+      "source": {
+        "mendix": [
+          { "title": "Workflows", "url": "https://docs.mendix.com/refguide/workflows/" },
+          { "title": "User Task", "url": "https://docs.mendix.com/refguide/user-task/" }
+        ],
+        "mxscout": "public/secrisks.js",
+        "note": "MXS-315; the workflow security rules learnt building a test application (CRAFT-151)."
+      }
     }
   ],
   "judged": [

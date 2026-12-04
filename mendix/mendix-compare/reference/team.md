@@ -36,8 +36,8 @@ to "what changed" needs none.
 2. Skip the versions where nothing changed (all three counts zero or missing; the
    first version has nothing before it to compare with). Take the two newest that
    remain.
-3. For each: `changes` with `from` = the version before it (the one just below its
-   number, not the next one with changes) and `to` = that version.
+3. For each: `changes` with `from` = the version before it (the newest one that exists below its
+   number, not the next one with changes; leave `from` out and the server picks it) and `to` = that version.
 4. Tell it in a few lines per version: the date, the commit and who sent it, then
    what is new, changed and removed, grouped by kind (microflow, nanoflow, page,
    snippet, entity), the documents named `Module.Name`. If the version has a

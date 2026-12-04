@@ -276,3 +276,35 @@ not in any `holds` is shown to everyone who can open the page (the page's
 `roles:`); then the cause is elsewhere — the access rules on the entity
 (`access` lines: a member a role may not write is read-only to it whatever the
 page says), the data, or a condition in a flow.
+
+## A workflow
+
+A Mendix workflow is a block of its own, `### WF Module.Name #fingerprint`,
+in the module that holds it (only a project that has workflows has any). The
+fingerprint changes when the definition changes, so a description of it can go
+out of date like a flow's. The block is the whole definition, for a reader:
+
+```
+### WF Approval.WF_Request_Approve #927d1a06
+title: Request approval
+context: Approval.Request
+name: Request approval: {1} {$WorkflowContext/Title}
+doc: Two-level approval of a Request: the manager always, the director above 1000.
+pages: Approval.Request_ManagerApproval_Task, …
+microflows: Approval.SUB_Request_SetApproved, …
+steps:
+- 1 user task "Manager approval" · task name: … · page Approval.Request_ManagerApproval_Task · users matching [System.UserRoles = '[%UserRole_Manager%]']
+  on Approve:
+    - 1.a.1 decision "Amount above 1000?" · $WorkflowContext/Amount > 1000
+      on true:
+        - 1.a.1.a.1 user task "Director approval" · …
+  on Reject:
+    - 1.b.1 calls microflow Approval.SUB_Request_SetRejected (Request=$WorkflowContext)
+```
+
+- `context:` is the entity the workflow runs on (`$WorkflowContext`).
+- A user task says who gets it: `users matching [xpath]`, `users from microflow X`, or `targeted by …`; its `page` is what the user sees, and `due` its deadline when there is one.
+- `on <outcome>:` opens a branch of a user task, decision, parallel split or boundary event; a single unnamed way prints no heading. Steps are numbered `1`, then `1.a.1` inside the first outcome, `1.b.1` inside the second, and so on.
+- `pages:`, `microflows:` and `workflows:` list what the workflow calls, so `grep` finds who uses a flow. They are also in the descriptions' links.
+- The legend line in the header names `WF workflow`.
+

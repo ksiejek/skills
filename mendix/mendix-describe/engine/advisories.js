@@ -27,7 +27,9 @@
  * (SAML 3.x for 9.24, 4.x for 10 and 11), so a version on a line Siemens does
  * not name (SAML 2.x against a 2025 advisory) is not matched. A range for the
  * module as a whole ("Mendix LDAP", before 1.1.2) has no line and covers
- * every version below its fix.
+ * every version below its fix. Advisories about Studio Pro itself (the
+ * developer's tool, SSA-710379) are not listed: a model does not say which
+ * Studio Pro a developer runs today, and the app does not carry it.
  *
  * HOW A VERSION IS MATCHED. A range is half-open: affected from `from`
  * (inclusive, when given) up to `below` (exclusive) — a version at `below` or
@@ -64,7 +66,7 @@
 (function () {
   'use strict';
 
-  var CHECKED_ON = '2026-10-18';
+  var CHECKED_ON = '2026-12-04';
   var SOURCE = {
     name: 'Siemens ProductCERT security advisories for Mendix',
     list: 'https://docs.mendix.com/releasenotes/security-advisories/',
@@ -77,9 +79,21 @@
   var SAML = /^saml(20)?$/i;
   var OIDC = /^oidc$/i;
   var FORGOT = /^forgot_?password$/i;
+  var OIDC_PROVIDER = /^oidc_?provider$/i;
 
   var ADVISORIES = [
     // ---------- the Mendix runtime ----------
+    { cve: 'CVE-2026-135278', ssa: 'SSA-579716', published: '2026-11-27', component: 'runtime', name: 'Mendix Runtime',
+      does: 'does not end the sessions of a user whose account is set to inactive, so a deactivated user who is still signed in can keep reading and changing data within their old rights',
+      note: 'Siemens adjusted the fixed versions on 2026-12-01.',
+      link: HTML + '579716.html',
+      ranges: [
+        { product: 'Mendix Runtime V9', line: '9', below: '9.24.45' },
+        { product: 'Mendix Runtime V10', line: '10', below: null, fix: 'Siemens has no fix for Mendix 10 yet' },
+        { product: 'Mendix Runtime V11', line: '11', below: '11.17.0' },
+        { product: 'Mendix Runtime V11.6', line: '11.6', below: null, fix: 'Siemens has no fix for Mendix 11.6 yet' },
+        { product: 'Mendix Runtime V11.12', line: '11.12', below: '11.12.9' }
+      ] },
     { cve: 'CVE-2025-30280', ssa: 'SSA-874353', published: '2025-04-08', component: 'runtime', name: 'Mendix Runtime',
       does: 'lets someone who has not signed in list every entity and attribute name of the app',
       link: HTML + '874353.html',
@@ -143,10 +157,19 @@
     // ---------- SAML ----------
     { cve: 'CVE-2026-80465', ssa: 'SSA-887643', published: '2026-09-03', component: 'module', name: 'SAML', modules: SAML,
       does: 'does not properly validate the SAML response signature, so in specific single sign-on configurations an attacker who has not signed in could take over an account',
+      note: 'Siemens revised the advisory on 2026-10-26: the earlier fixes (3.6.27, 4.2.3) did not fully remediate it.',
       link: HTML + '887643.html',
       ranges: [
-        { product: 'Mendix SAML (Mendix 9.24 compatible)', line: '3', below: '3.6.27' },
-        { product: 'Mendix SAML (Mendix 10 and Mendix 11 compatible)', line: '4', below: '4.2.3' }
+        { product: 'Mendix SAML (Mendix 9.24 compatible)', line: '3', below: '3.6.29' },
+        { product: 'Mendix SAML (Mendix 10 and Mendix 11 compatible)', line: '4', below: '4.2.4' }
+      ] },
+    { cve: 'CVE-2026-89209', ssa: 'SSA-137528', published: '2026-10-26', component: 'module', name: 'SAML', modules: SAML,
+      does: 'does not protect against replaying a SAML assertion in sign-ins the identity provider starts, so an attacker who has not signed in could get into the app by replaying a valid SAML response',
+      note: 'Siemens advises disabling IdP-initiated single sign-on until the module is updated.',
+      link: HTML + '137528.html',
+      ranges: [
+        { product: 'Mendix SAML (Mendix 9 compatible)', line: '3', below: '3.6.29' },
+        { product: 'Mendix SAML (Mendix 10 and Mendix 11 compatible)', line: '4', below: '4.2.4' }
       ] },
     { cve: 'CVE-2025-40758', ssa: 'SSA-395458', published: '2025-08-14', component: 'module', name: 'SAML', modules: SAML,
       does: 'does not enforce signature validation and binding checks strictly enough, so in specific single sign-on configurations an attacker who has not signed in could take over an account',
@@ -187,6 +210,18 @@
         { product: 'Mendix OIDC SSO (Mendix 10.12 compatible)', line: '4.0', below: '4.0.1' },
         { product: 'Mendix OIDC SSO V4.2 (Mendix 10 compatible)', line: '4.2', below: '4.2.1' },
         { product: 'Mendix OIDC SSO V4.3 (Mendix 10 compatible)', line: '4.3', below: null, fix: 'Siemens lists no fix for V4.3 yet' }
+      ] },
+
+    // ---------- OIDC Provider ----------
+    // The Mendix 9 line's fix (4.3.0) is on line 4; the Mendix 10 and 11 fix (6.0.0) starts a new major, so that range
+    // has no line and covers every version below 6.0.0 that is not on line 4.
+    { cve: 'CVE-2026-124981', ssa: 'SSA-545865', published: '2026-11-27', component: 'module', name: 'OIDC Provider', modules: OIDC_PROVIDER,
+      does: 'does not check the integrity of the tokens sent to its token introspection endpoint and matches them by their jti alone, so an attacker who has not signed in and learns the jti of an active token could take over an account',
+      note: 'Siemens advises resource servers to check each token’s signature themselves instead of relying on the introspection endpoint alone.',
+      link: HTML + '545865.html',
+      ranges: [
+        { product: 'Mendix OIDC Provider (Mendix 9 compatible)', line: '4', below: '4.3.0' },
+        { product: 'Mendix OIDC Provider (Mendix 10 and Mendix 11 compatible)', below: '6.0.0' }
       ] },
 
     // ---------- LDAP ----------

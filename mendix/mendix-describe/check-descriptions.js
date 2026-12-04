@@ -59,8 +59,8 @@
 const fs = require('fs');
 
 const DESC_FORMAT = 'mxscout-descriptions';
-const KINDS = { MF: 'microflows', NF: 'nanoflows', PG: 'pages' };
-const TABLES = ['modules', 'microflows', 'nanoflows', 'pages', 'entities'];
+const KINDS = { MF: 'microflows', NF: 'nanoflows', PG: 'pages', WF: 'workflows' };
+const TABLES = ['modules', 'microflows', 'nanoflows', 'pages', 'entities', 'workflows'];
 // A summary is two to four sentences; a story is several paragraphs (reference/business-narrative.md).
 const LIMITS = { flow: 300, entity: 300, module: 600, summary: 900, story: 12000, storyMin: 300 };
 
@@ -68,7 +68,7 @@ const LIMITS = { flow: 300, entity: 300, module: 600, summary: 900, story: 12000
 function readPack(text) {
   const lines = String(text).split(/\r?\n/);
   if (!/^format: mxscout-ai-pack 1\b/m.test(text)) throw new Error('This is not an MxScout AI pack (no "format: mxscout-ai-pack 1" line).');
-  const pack = { project: null, modules: {}, microflows: {}, nanoflows: {}, pages: {}, entities: {}, triage: [] };
+  const pack = { project: null, modules: {}, microflows: {}, nanoflows: {}, pages: {}, entities: {}, workflows: {}, triage: [] };
   const project = /^project: (.+)$/m.exec(text);
   pack.project = project ? project[1].trim() : null;
   let module = null, inTriage = false;
@@ -84,8 +84,8 @@ function readPack(text) {
     let m = /^## module (\S+)/.exec(line);
     // "## module Name (Marketplace)": a Marketplace module's short block — described in a sentence or two, no story, no notes.
     if (m) { module = m[1]; pack.modules[module] = { line: i + 1, flows: 0, marketplace: / \(Marketplace\)$/.test(line) }; return; }
-    m = /^### (MF|NF|PG) (\S+) #([0-9a-f]{8})/.exec(line);
-    if (m) { pack[KINDS[m[1]]][m[2]] = { hash: m[3], module, line: i + 1 }; if (m[1] !== 'PG' && module) pack.modules[module].flows++; return; }
+    m = /^### (MF|NF|PG|WF) (\S+) #([0-9a-f]{8})/.exec(line);
+    if (m) { pack[KINDS[m[1]]][m[2]] = { hash: m[3], module, line: i + 1 }; if (m[1] !== 'PG' && m[1] !== 'WF' && module) pack.modules[module].flows++; return; }
     m = /^E (\S+) #([0-9a-f]{8})/.exec(line);
     if (m && module) pack.entities[module + '.' + m[1]] = { hash: m[2], module, line: i + 1 };
   });
@@ -173,8 +173,8 @@ function todo(pack, desc) {
   desc = desc || {};
   const per = {};
   Object.keys(pack.modules).forEach((m) => { per[m] = { module: m, line: pack.modules[m].line, fresh: [], changed: [] }; });
-  ['microflows', 'nanoflows'].forEach((kind) => {
-    Object.keys(pack[kind]).forEach((qn) => {
+  ['microflows', 'nanoflows', 'workflows'].forEach((kind) => {
+    Object.keys(pack[kind] || {}).forEach((qn) => {
       const p = pack[kind][qn];
       const d = (desc[kind] || {})[qn];
       const row = per[p.module];
@@ -496,14 +496,14 @@ function check(pack, desc) {
         if (v && typeof v === 'object' && v.notes !== undefined) notes('modules ' + name, v.notes);
         return;
       }
-      const known = pack[k][name];
+      const known = (pack[k] || {})[name];
       if (!known) { err(k + ' ' + name + ': not in the pack — a misspelt or invented name never shows in MxScout.'); return; }
       if (k !== 'pages' && !hashOf(v)) warn(k + ' ' + name + ': no "hash" — copy the #fingerprint from the pack, or MxScout cannot tell when it goes out of date.');
       else if (hashOf(v) && hashOf(v) !== known.hash) warn(k + ' ' + name + ': hash ' + hashOf(v) + ' does not match the pack (' + known.hash + ') — the flow changed; describe it again.');
     });
   });
   // Risks by reference/risk-levels.md; MxScout drops a risk without a level or a title.
-  const inPack = (qn) => !!(pack.microflows[qn] || pack.nanoflows[qn] || pack.pages[qn] || pack.entities[qn]);
+  const inPack = (qn) => !!(pack.microflows[qn] || pack.nanoflows[qn] || pack.pages[qn] || pack.entities[qn] || (pack.workflows || {})[qn]);
   if (desc.risks !== undefined) {
     const ids = {};
     if (!Array.isArray(desc.risks)) err('"risks" must be a list.');
@@ -1112,7 +1112,7 @@ function main(argv) {
     if (refused) throw new Error(refused);
     fs.mkdirSync(path.dirname(args[0]), { recursive: true });
     fs.writeFileSync(args[0], JSON.stringify(merged, null, 2) + '\n');
-    const n = ['microflows', 'nanoflows', 'pages', 'entities'].reduce((s, k) => s + Object.keys(merged[k] || {}).length, 0);
+    const n = ['microflows', 'nanoflows', 'pages', 'entities', 'workflows'].reduce((s, k) => s + Object.keys(merged[k] || {}).length, 0);
     console.log('Wrote ' + args[0] + ': ' + n + ' descriptions' + (merged.changes ? ', ' + merged.changes.length + ' change' + (merged.changes.length === 1 ? '' : 's') : '') + (merged.tickets ? ', ' + merged.tickets.length + ' ticket' + (merged.tickets.length === 1 ? '' : 's') : '') + ' from ' + (args.length - 1) + ' parts.');
     return 0;
   }

@@ -552,7 +552,7 @@
     Object.keys(flows).forEach(function (k) { countOff(flows[k].workflow); });
 
     var automation = (model.automation || []).filter(function (a) { return a.kind === 'scheduled event'; });
-    return {
+    var built = {
       v: 1,
       project: project ? project.name : (model.meta && model.meta.appName) || 'Mendix application',
       app: (model.meta && model.meta.appName) || null,
@@ -599,6 +599,115 @@
       // rules took away — never read as a fix (triage.js).
       modelUnchecked: uncheckedOf(model)
     };
+    // The model's workflows: name, context entity and how many steps, for the module's list. Only
+    // when there are any, so a file made from a model without workflows stays exactly as it was.
+    // `block` is the workflow as the AI pack writes it, line by line (MXS-314), for its description and its search.
+    var workflows = (model.workflows || []).filter(function (w) { return w && w.qualifiedName; }).map(function (w) {
+      var e = { name: w.qualifiedName, title: w.title || null, context: w.contextEntity || null, steps: w.steps || 0, tasks: (w.userTasks || []).length,
+        block: workflowBlock(w) };
+      // Its flow as the reader keeps it (MXS-316), for the drawing workflow-diagram.js makes of it; the rest only when set.
+      e.flow = w.flow || [];
+      if (w.contextName) e.contextName = w.contextName;
+      if ((w.eventSubProcesses || []).length) e.subs = w.eventSubProcesses;
+      if (w.adminPage) e.admin = w.adminPage;
+      if (w.documentation) e.doc = w.documentation;
+      return e;
+    });
+    if (workflows.length) {
+      built.workflows = workflows;
+      // The module's own list of them, by qualified name: what the pack walks to write each module's blocks.
+      var byModule = {};
+      workflows.forEach(function (w) { var m = w.name.slice(0, w.name.indexOf('.')); (byModule[m] = byModule[m] || []).push(w.name); });
+      built.modules.forEach(function (m) { if (byModule[m.name]) m.workflows = byModule[m.name].sort(); });
+    }
+    return built;
+  }
+
+  // ---------- a workflow, as lines of the AI pack (MXS-314) ----------
+  // The model's workflow (mpr.js readWorkflow) told in the order a person reads it: what it is for, the entity it
+  // runs on, then each step with its page, who gets the task, its outcomes and where each leads. Everything a
+  // description needs and nothing the model keeps for Studio Pro only. The pack's "### WF" line is put in front by
+  // describe.js, which also takes the fingerprint from these lines.
+  var WF_NOT_SHOWN = { start: 1, end: 1, merge: 1, endOfPath: 1, annotation: 1 };
+  function wfClip(s, n) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > (n || 200) ? s.slice(0, (n || 200) - 1) + '…' : s; }
+  function wfTemplate(t) {
+    if (!t || (!t.text && !(t.params || []).length)) return '';
+    return wfClip(t.text, 160) + ((t.params || []).filter(Boolean).length ? ' {' + t.params.filter(Boolean).map(function (p) { return wfClip(p, 80); }).join('; ') + '}' : '');
+  }
+  function wfTargets(t) {
+    if (!t) return 'targeting not set';
+    if (t.kind === 'none') return 'nobody targeted (assigned in code or left open)';
+    if (t.kind === 'xpath') return 'users matching ' + wfClip(t.xpath, 240);
+    if (t.kind === 'group-xpath') return 'user group matching ' + wfClip(t.xpath, 240);
+    if (t.kind === 'microflow') return 'users from microflow ' + t.microflow;
+    if (t.kind === 'group-microflow') return 'user group from microflow ' + t.microflow;
+    return 'targeting ' + (t.type || 'other');
+  }
+  function wfParams(list) {
+    var p = (list || []).map(function (m) { return String(m.parameter || '').split('.').pop() + '=' + wfClip(m.expression, 80); });
+    return p.length ? ' (' + p.join('; ') + ')' : '';
+  }
+  function wfStep(a) {
+    var cap = a.caption || a.name;
+    if (a.kind === 'userTask' || a.kind === 'multiUserTask') {
+      var tn = wfTemplate(a.taskName);
+      return (a.kind === 'multiUserTask' ? 'user task for several users' : 'user task') + (cap ? ' "' + wfClip(cap, 80) + '"' : '') + (tn ? ' · task name: ' + tn : '')
+        + (a.page ? ' · page ' + a.page : '') + ' · ' + wfTargets(a.targeting) + (a.dueDate ? ' · due ' + wfClip(a.dueDate, 60) : '')
+        + (a.onCreatedMicroflow ? ' · when created runs ' + a.onCreatedMicroflow : '');
+    }
+    if (a.kind === 'decision') return 'decision' + (cap ? ' "' + wfClip(cap, 80) + '"' : '') + (a.expression ? ' · ' + wfClip(a.expression, 240) : '');
+    if (a.kind === 'parallelSplit') return 'parallel split' + (cap ? ' "' + wfClip(cap, 80) + '"' : '');
+    if (a.kind === 'callMicroflow') return 'calls microflow ' + (a.microflow || '?') + wfParams(a.parameters) + (cap ? ' · "' + wfClip(cap, 80) + '"' : '');
+    if (a.kind === 'aiAgentTask') return 'AI agent task' + (a.microflow ? ' · ' + a.microflow : '') + (cap ? ' "' + wfClip(cap, 80) + '"' : '');
+    if (a.kind === 'callWorkflow') return 'calls workflow ' + (a.workflow || '?') + (a.async ? ' (does not wait)' : ' (waits)') + wfParams(a.parameters);
+    if (a.kind === 'jump') return 'jumps to ' + (a.target ? wfClip(a.target, 80) : 'another step');
+    if (a.kind === 'timer') return 'waits' + (a.delay ? ' ' + wfClip(a.delay, 80) : ' for a timer');
+    if (a.kind === 'waitNotification') return 'waits for a notification' + (cap ? ' "' + wfClip(cap, 80) + '"' : '');
+    return (a.type || 'step').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase() + (cap ? ' "' + wfClip(cap, 80) + '"' : '');
+  }
+  function wfLines(list, prefix, depth, out) {
+    var pad = new Array(depth + 1).join('  '), n = 0;
+    (list || []).forEach(function (a) {
+      if (WF_NOT_SHOWN[a.kind]) return;
+      n++;
+      var no = prefix + n;
+      out.push(pad + '- ' + no + ' ' + wfStep(a));
+      (a.outcomes || []).forEach(function (o, i, all) {
+        var letter = String.fromCharCode(97 + (i % 26));
+        // An activity's single, unnamed outcome is just "what comes next": no heading, its steps follow.
+        var plain = all.length === 1 && !o.value;
+        var inner = []; wfLines(o.flow, no + '.' + letter + '.', depth + (plain ? 1 : 2), inner);
+        if (!plain) out.push(pad + '  on ' + (o.value ? wfClip(o.value, 80) : 'path ' + (i + 1)) + (inner.length ? ':' : ' (ends)'));
+        inner.forEach(function (l) { out.push(l); });
+      });
+      (a.boundaryEvents || []).forEach(function (b, i) {
+        var inner = []; wfLines(b.flow, no + '.b' + (i + 1) + '.', depth + 2, inner);
+        out.push(pad + '  boundary ' + String(b.type || 'event').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase() + (b.caption ? ' "' + wfClip(b.caption, 80) + '"' : '') + ':');
+        inner.forEach(function (l) { out.push(l); });
+      });
+    });
+  }
+  function workflowBlock(w) {
+    var out = [];
+    if (w.title) out.push('title: ' + wfClip(w.title, 200));
+    out.push('context: ' + (w.contextEntity || 'none (no context entity)'));
+    var name = wfTemplate(w.workflowName); if (name) out.push('name: ' + name);
+    var about = wfTemplate(w.workflowDescription); if (about) out.push('about: ' + about);
+    if (w.documentation) out.push('doc: ' + wfClip(w.documentation, 400));
+    if (w.adminPage) out.push('admin page: ' + w.adminPage);
+    if (w.dueDate) out.push('due: ' + wfClip(w.dueDate, 80));
+    if ((w.pages || []).length) out.push('pages: ' + w.pages.join(', '));
+    if ((w.microflows || []).length) out.push('microflows: ' + w.microflows.join(', '));
+    if ((w.workflows || []).length) out.push('workflows: ' + w.workflows.join(', '));
+    out.push('steps:');
+    var steps = [];
+    wfLines(w.flow, '', 0, steps);
+    (w.eventSubProcesses || []).forEach(function (e, i) {
+      var inner = []; wfLines(e.flow, 'e' + (i + 1) + '.', 1, inner);
+      steps.push('- event sub-process' + (e.caption ? ' "' + wfClip(e.caption, 80) + '"' : '') + ':');
+      inner.forEach(function (l) { steps.push(l); });
+    });
+    return out.concat(steps.length ? steps : ['  (no steps)']);
   }
   function modelAll(model, project) {
     return (window.MxConstants ? window.MxConstants.risks(model) : []).concat(window.MxPerfRisks ? window.MxPerfRisks.risks(model) : [])

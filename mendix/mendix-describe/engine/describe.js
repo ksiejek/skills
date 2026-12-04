@@ -64,6 +64,9 @@
     if (f.kind === 'page') return fnv(JSON.stringify([f.params, f.roles]));
     return fnv(JSON.stringify([f.params, f.returns, f.workflow]));
   }
+  // A workflow's fingerprint (MXS-314): its pack lines (docs-data.js workflowBlock), so a step, a page, a targeting rule
+  // or a called microflow that changes makes its description "may be out of date", as for a microflow.
+  function workflowHash(w) { return fnv(JSON.stringify(w.block || [])); }
   // A page's or a snippet's widget tree as one fingerprint (MXS-239): every widget with its settings — a data grid's
   // columns too — without the element ids. Written after a page's own fingerprint as "~xxxxxxxx" and on every
   // snippet's "### SN" line. It is not the description's fingerprint (hashOf): a description says what the page is for,
@@ -333,6 +336,8 @@
     var out = { microflows: {}, nanoflows: {}, pages: {}, entities: {} };
     Object.keys(data.flows).forEach(function (k) { var f = data.flows[k]; if (out[f.kind + 's']) out[f.kind + 's'][f.qn] = hashOf(f); });
     Object.keys(data.entities).forEach(function (q) { var e = data.entities[q]; out.entities[q] = entityHash(e, entityRefs(e, data)); });
+    // Only an app that has workflows has the key, so a project without them fingerprints exactly as before.
+    if ((data.workflows || []).length) { out.workflows = {}; data.workflows.forEach(function (w) { out.workflows[w.name] = workflowHash(w); }); }
     return out;
   }
 
@@ -417,7 +422,9 @@
 
   // data is what MxDocsData.build returns.
   function pack(data) {
-    var own = data.modules.filter(function (m) { return !m.marketplace && (m.microflows.length + m.nanoflows.length + m.pages.length + m.entities.length); });
+    var own = data.modules.filter(function (m) { return !m.marketplace && (m.microflows.length + m.nanoflows.length + m.pages.length + m.entities.length + (m.workflows || []).length); });
+    var wfByName = {};
+    (data.workflows || []).forEach(function (w) { wfByName[w.name] = w; });
     var market = data.modules.filter(function (m) { return m.marketplace; }).map(function (m) { return m.name; });
     var snippetLines = snippetBlocks(data, own);
     var blocks = own.map(function (m) {
@@ -437,6 +444,15 @@
         for (var i = 0; i < lines.length; i++) out.push(lines[i]);
       });
       (snippetLines[m.name] || []).forEach(function (l) { out.push(l); });
+      // A workflow (MXS-314): "### WF Module.Name #fingerprint", then what it is for, its context, pages, called
+      // microflows and every step with its targeting and outcomes — what its description is written from.
+      (m.workflows || []).forEach(function (q) {
+        var w = wfByName[q];
+        if (!w) return;
+        out.push('');
+        out.push('### WF ' + w.name + ' #' + workflowHash(w));
+        (w.block || []).forEach(function (l) { out.push(l); });
+      });
       out.push('');
       return { m: m, lines: out };
     });
@@ -475,7 +491,7 @@
       data.scheduled.length ? 'scheduled events: ' + data.scheduled.map(function (s) { return short(s.name) + ' → ' + (s.microflow || '?') + (s.enabled ? '' : ' (off)'); }).join('; ') : null,
       data.services.length ? 'published services: ' + data.services.map(function (s) { return s.name + (s.kind ? ' (' + s.kind + ')' : ''); }).join('; ') : null,
       market.length ? 'marketplace: ' + market.length + ' Marketplace modules, each a short "## module <Name> (Marketplace)" block after the own modules — describe each in a sentence or two from it and reference/marketplace-modules.md; their flows are not listed' : null,
-      'legend: MF microflow, NF nanoflow, PG page, SN snippet, E entity; #xxxxxxxx is a fingerprint — copy it into the description; ~xxxxxxxx after a page or on a snippet is its widget tree\'s fingerprint (any widget, column or setting moves it; never copy it into a description); {member=value} is the data a step sets or passes; → owns an association to, ← is owned by; under an entity, "access <module role>:" is what that role may read, write, create and delete, and on which rows, and "valid <attribute>:" a validation rule that refuses a save; under a page or a snippet, "shows <widget>" is a widget visible only on a condition, "editable <widget>" one editable never or only on a condition, "read-only <widget>" an input inside a data view or list view that is not editable, and "places <snippet>" a snippet whose widgets have such lines under its SN block',
+      'legend: MF microflow, NF nanoflow, PG page, SN snippet, WF workflow, E entity; #xxxxxxxx is a fingerprint — copy it into the description; ~xxxxxxxx after a page or on a snippet is its widget tree\'s fingerprint (any widget, column or setting moves it; never copy it into a description); {member=value} is the data a step sets or passes; under a WF block, "steps:" lists each step numbered, "on <outcome>" the way a task or decision continues, and a user task says who gets it (its targeting) and on which page; → owns an association to, ← is owned by; under an entity, "access <module role>:" is what that role may read, write, create and delete, and on which rows, and "valid <attribute>:" a validation rule that refuses a save; under a page or a snippet, "shows <widget>" is a widget visible only on a condition, "editable <widget>" one editable never or only on a condition, "read-only <widget>" an input inside a data view or list view that is not editable, and "places <snippet>" a snippet whose widgets have such lines under its SN block',
       ''
     ].filter(function (l) { return l !== null; }).concat(triageLines(data));
     var indexHead = ['## index', 'module | lines | microflows | nanoflows | pages | entities'];
@@ -761,6 +777,8 @@
     }
     // One table per kind: a microflow and a page may share a qualified name.
     ['modules', 'microflows', 'nanoflows', 'pages', 'entities'].forEach(function (k) { table(raw[k], out[k], k === 'modules'); });
+    // Workflows (MXS-314): a table of its own, there only when the file has one, so a file without them parses as before.
+    if (raw.workflows && typeof raw.workflows === 'object') { out.workflows = {}; table(raw.workflows, out.workflows, false); }
     // The architecture, if the agent drew it: the context and the containers, and what the model could not settle.
     out.c4 = c4Of(raw.c4);
     // Risks, ranked by the shared definition (skills/mendix-describe/reference/risk-levels.md), and what a
@@ -835,7 +853,7 @@
     // The translations kept with them, as toFile writes them.
     var trs = translationsOf(raw.translations);
     if (trs) out.translations = trs;
-    if (!out.app && !out.c4 && !out.risks.length && !out.verify && !out.context && !out.changes.length && !out.tickets.length && !['modules', 'microflows', 'nanoflows', 'pages', 'entities'].some(function (k) { return Object.keys(out[k]).length; })) {
+    if (!out.app && !out.c4 && !out.risks.length && !out.verify && !out.context && !out.changes.length && !out.tickets.length && !['modules', 'microflows', 'nanoflows', 'pages', 'entities', 'workflows'].some(function (k) { return Object.keys(out[k] || {}).length; })) {
       return { error: 'The file has the right format but no descriptions in it.' };
     }
     return { value: out };
@@ -884,6 +902,10 @@
       out[k] = out[k] || {};
       Object.keys(more[k] || {}).forEach(function (q) { out[k][q] = more[k][q]; });
     });
+    if (more.workflows && Object.keys(more.workflows).length) {
+      out.workflows = out.workflows || {};
+      Object.keys(more.workflows).forEach(function (q) { out.workflows[q] = more.workflows[q]; });
+    }
     if (more.app && more.replace && more.replace.indexOf('app') !== -1) out.app = JSON.parse(JSON.stringify(more.app));
     else if (more.app) {
       var a = out.app || (out.app = { summary: null, story: null, audience: null, users: [], processes: [] });
@@ -956,6 +978,10 @@
       f[k] = {};
       Object.keys(v[k] || {}).forEach(function (q) { var x = v[k][q]; f[k][q] = { text: x.text, hash: x.hash, story: x.story, notes: x.notes }; });
     });
+    if (v.workflows && Object.keys(v.workflows).length) {
+      f.workflows = {};
+      Object.keys(v.workflows).forEach(function (q) { var x = v.workflows[q]; f.workflows[q] = { text: x.text, hash: x.hash, story: x.story }; });
+    }
     if (v.c4) f.c4 = v.c4;
     f.risks = v.risks || [];
     if (v.context) f.context = {
@@ -985,6 +1011,16 @@
       } else if (f.kind !== 'page' && own[f.module]) missing++;
     });
     Object.keys(data.entities).forEach(function (q) { if (d.entities[q]) data.entities[q].desc = d.entities[q].text; });
+    // Workflows (MXS-314): the description and whether the workflow changed since it was written; counted with the flows.
+    (data.workflows || []).forEach(function (w) {
+      var x = (d.workflows || {})[w.name];
+      var mod = w.name.slice(0, w.name.indexOf('.'));
+      if (x) {
+        w.desc = x.text;
+        w.descStale = !!(x.hash && x.hash !== workflowHash(w));
+        if (own[mod]) { described++; if (w.descStale) stale++; }
+      } else if (own[mod]) missing++;
+    });
     data.ai = {
       app: d.app, by: d.by, byName: d.byName || null, written: d.written, language: d.language,
       // Which language the reader gets, when localize() made them: { language, wanted, from, translated, untranslated }.
@@ -1104,7 +1140,7 @@
       (d.app.processes || []).forEach(function (p) { if (p && p.name && !out['process:' + p.name]) add('process:' + p.name, p, ['name', 'summary', 'story', 'steps']); });
     }
     Object.keys(d.modules || {}).forEach(function (q) { add('module:' + q, d.modules[q], ['text', 'story', 'notes']); });
-    ['microflows', 'nanoflows', 'pages', 'entities'].forEach(function (t) {
+    ['microflows', 'nanoflows', 'pages', 'entities', 'workflows'].forEach(function (t) {
       Object.keys(d[t] || {}).forEach(function (q) { add(t.slice(0, -1) + ':' + q, d[t][q], ['text', 'story']); });
     });
     (d.risks || []).forEach(function (r) { if (!out['risk:' + riskKey(r)]) add('risk:' + riskKey(r), r, r.id ? ['title', 'detail', 'fix', 'repair'] : ['detail', 'fix', 'repair']); });
@@ -1198,7 +1234,7 @@
   }
   function inModule(key, target, module) {
     if (key === 'module:' + module) return true;
-    var m = /^(?:microflow|nanoflow|page|entity):([^.]+)\./.exec(key);
+    var m = /^(?:microflow|nanoflow|page|entity|workflow):([^.]+)\./.exec(key);
     if (m) return m[1] === module;
     if (/^risk:/.test(key)) return (target.where || []).some(function (w) { return String(w).indexOf(module + '.') === 0; });
     return false;

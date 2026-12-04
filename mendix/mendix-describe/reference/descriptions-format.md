@@ -69,6 +69,9 @@ Paragraphs are separated by a blank line …",
   "entities": {
     "Orders.Order": { "hash": "…", "text": "What a customer ordered, from placing to delivery." }
   },
+  "workflows": {
+    "Approval.WF_Request_Approve": { "hash": "…", "text": "Approves a Request: the manager always decides, the director too above 1000. The task goes to users of those roles; the outcome is set by two microflows." }
+  },
 
   "risks": [
     {
@@ -125,6 +128,7 @@ Paragraphs are separated by a blank line …",
 | `modules` | no | module name → `{ "summary", "story", "notes" }`; a plain string is read as the summary. `notes`: sections for a developer, see `module-notes.md` |
 | `c4` | no | the architecture, levels 1 and 2: `context` and `containers` (nodes and links) and `open` (what the model does not show), see `c4.md` |
 | `microflows`, `nanoflows`, `pages`, `entities` | no | qualified name → `{ "hash", "text" }`, or just the text |
+| `workflows` | no | the same, for a Mendix workflow (`WF` in the pack): `{ "hash", "text" }`, `hash` copied from the `### WF` header. Only a project that has workflows has the key; the text is shown with the trust status ai / verified / disputed like any other description |
 | `risks[]` | no, but write it | `level` (`P1`, `P2` or `P3`, by `risk-levels.md`) and `title` are required, or MxScout drops the risk; `detail`, `where` (qualified names, they become links) and `fix` are what make it useful; `test` (`who`, `given`, `steps[]`, `real`, `safe`: how a person shows in the running application that it is real) and `repair` (the fix as lines a developer follows, with the module and the document) fill the Risks page's Test case and How to fix tabs — MxScout's security check writes both for each of its risks; `theme` is its pattern, one of the ten keys in `risk-levels.md` — the Risks page groups and filters by it, and guesses it from the title when it is missing; `logic` (`kind`: `not-built`, `wrong` or `missing`, `rule`: the business brief's `BR-n`, `source`: where the brief says it, `S2 §3`, `expected`: what the brief asks for) makes it a **logic finding** — the model compared with the business brief, its theme `logic`, its own section on the Risks page; `guide` (`where`, `expected`, `reproduce[]`, `check[]`) is the **fix guide** a person asked for, its own tab; `story` (`number`, `external`, `built`) is the solution story it is worked in — the team server writes it, never you |
 | `risks[].id` | no, but write it | a short slug — lower-case letters, digits and single hyphens, at most 80 characters (`p1-anon-delete-ticket`) — unique in the file. **Keep it the same for the same risk on every update** and invent a new one only for a new risk: it is how MxScout knows the risk again, merges it, and keeps what a person decided about it (fixed, false positive — see "Risk triage" in `SKILL.md`). Without it MxScout knows a risk by its level and title, so a reworded title becomes a new risk. On a Team server a risk written without an id gets one, `R-nnn` (`R-012`), from the project's counter, never given twice; `write_risks` returns it in `ids` — keep it from then on |
 | `verify[]` | no | for risks a **person** raised (listed as `raised by …` under `## risk triage` in the pack) and marked fixed: `{ "id": "c-…", "still": true \| false, "why": "…" }` — whether the model still shows it, with the id the pack gives. MxScout reopens or verifies the risk by it; risks a person raised are never yours to write in `risks`. `check-security.js` writes the other kind: `{ "id": "mx-…", "still": false, "why": "not seen in the model" }` for one of its own risks the model no longer shows — marked fixed, MxScout verifies it; still counted, it is no longer reported — and `{ "id": "mx-…", "still": true, "why": "still in the model" }` for one marked fixed that the model still shows: MxScout reopens it. After a fix, `check-security.js --fixed <id> --note` adds `"fixed": "<what was changed>"` to a `still: false` entry, and MxScout marks the risk verified with that note, whatever its status was (reference/fixing.md). `{ "id": "mx-…", "still": false, "withdrawn": true, "why": "…" }` is one its rules no longer give on the same model — the rules changed, not the application: MxScout never verifies it (one marked fixed stays to verify, an open one is no longer reported, each saying it was not a fix), and `--fixed` refuses it. One the model cannot judge this time (its check lacks what it reads) gets no `verify` entry — it is listed in the part's `unchecked` (`[{ "id", "why" }]`, read by people, not by MxScout) and what was decided stays. Never write an `mx-` entry yourself |
@@ -169,7 +173,7 @@ them. A text is counted once trimmed.
 | `app.processes[]` | 200 | `name` 200, `summary` 2,000, `story` 16,000 |
 | a process's `steps[]`, `flows[]` | 100 steps, 60 flows | a step 600, a flow 300 |
 | a `diagram` (a process's; an older file's change's or ticket's) | 60 items in each list, 6 ways per decision; a way's `then` nests at most 6 levels under the top list, deeper is dropped | `step` and `decision` 200, `who` 60, `label` 60, `end` 160, `join` 200 |
-| `modules`, `microflows`, `nanoflows`, `pages`, `entities` | | the text (or a module's `summary`) 4,000, a `story` 16,000 |
+| `modules`, `microflows`, `nanoflows`, `pages`, `entities`, `workflows` | | the text (or a module's `summary`) 4,000, a `story` 16,000 |
 | a module's `notes[]` | 16 sections; 60 `items`, 6 `columns` and 80 `rows` in each | `title` 160, `text` 6,000, an item 800, a column 60, a cell 500 |
 | `c4.context`, `c4.containers` | 100 nodes, 250 links | a node's `id` 40, `name` 80, `note` 140, `group` 60; a link's `label` 60; the diagram's `note` 600 |
 | `c4.open[]` | 30 | 500 each |
@@ -186,7 +190,7 @@ git) keeps this file split into small files, so a git conflict stays small:
 mxscout/descriptions/app.json                 format, version, project, language, by, written,
                                               app { summary, story, audience }, processes: [file names, in order]
 mxscout/descriptions/processes/<name>.json    one process, as in app.processes
-mxscout/descriptions/modules/<Module>.json    { module, summary (the module's entry), microflows, nanoflows, pages, entities }
+mxscout/descriptions/modules/<Module>.json    { module, summary (the module's entry), microflows, nanoflows, pages, entities, workflows }
                                               — every flow, page and entity of that module, by its qualified name
 mxscout/descriptions/risks.json               the risks, as in "risks"
 mxscout/descriptions/c4.json                  the architecture, as in "c4"

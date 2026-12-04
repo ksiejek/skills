@@ -6,7 +6,7 @@ What MxScout finds wrong in a Mendix model, turned into how to build it right. E
 
 **How to use it.** Refining a story that changes the model: name the standards it touches by id (for example 'anon', 'scope-write', 'conv-microflow-prefix'), and build to them. Fixing a risk MxScout reported: the part of its id after 'mx-' and before the subject is the entry to read.
 
-Three parts: **Checked by MxScout** (50 standards, one per check, under the check’s id), **Judged by an agent** (9, no check) and **Conventions** (7, no check).
+Three parts: **Checked by MxScout** (57 standards, one per check, under the check’s id), **Judged by an agent** (9, no check) and **Conventions** (7, no check).
 
 ## Checked by MxScout
 
@@ -62,6 +62,13 @@ Three parts: **Checked by MxScout** (50 standards, one per check, under the chec
 | `access-text-open` | A text or file store read in full | — | LCNC-SEC-03 | — |
 | `flow-roles-unused` | Allowed roles on microflows nothing in the client calls | — | LCNC-SEC-02 | — |
 | `service-role-pages` | A role that calls a service by password and opens pages | P2 | LCNC-SEC-04 | — |
+| `wf-task-broad` | A workflow user task targeted to every user or the guest role | P1, P2 | LCNC-SEC-02 | — |
+| `wf-task-page-open` | A task page that opens for roles the user task does not target | P2, P1, P3 | LCNC-SEC-02 | — |
+| `wf-admin-broad` | A workflow administrator role held by a role that decides tasks, by everyone or by guests | P1, P2 | LCNC-SEC-02 | — |
+| `wf-task-page-closed` | A targeted role that cannot open its task page or read the workflow context | — | LCNC-SEC-05 | — |
+| `wf-targeting-empty` | A user task whose targeting names a role the app does not have | — | LCNC-SEC-05 | — |
+| `wf-current-user` | A workflow that reads the current user | — | LCNC-SEC-05 | — |
+| `wf-no-admin` | Workflows with no administrator role | — | LCNC-SEC-05 | — |
 
 ### `security-level` — Security level
 
@@ -671,6 +678,90 @@ Three parts: **Checked by MxScout** (50 standards, one per check, under the chec
 **Fix an existing model.** Give the integration a user role of its own that holds only the module roles of its services and opens no page, give it to the integration’s account, and take those module roles off the role people use.
 
 **Source.** [Published REST Services](https://docs.mendix.com/refguide/published-rest-service/) · [Published Web Services](https://docs.mendix.com/refguide/published-web-services/) · [Implementing Best Practices for App Security](https://docs.mendix.com/howto/security/best-practices-security/) · MxScout `public/guards.js`
+
+### `wf-task-broad` — A workflow user task targeted to every user or the guest role
+
+*finding or lead (not a risk: for the risk skill) · P1 or P2 · access · LCNC-SEC-02 · no Mendix code · risk id `mx-wf-task-broad-<workflow>-<user task>`*
+
+**What is wrong.** A user task has no targeting, an empty XPath, or an XPath that names every role or the guest role, so the task inbox offers it to everyone. Weighed against who opens the task page: when the guest role opens it the risk is P1, when every role that does not administer the application opens it P2; when the page narrows who acts it is a lead.
+
+**Build it this way.** Every user task targets the user roles (or the group) that make its decision — [System.UserRoles = '[%UserRole_<Role>%]'] — and its task page is visible for those roles and the workflow administrator only.
+
+**Fix an existing model.** Set the user task's Targeting to an XPath that names the deciding user roles, and take every other module role off the task page's Visible for.
+
+**Source.** [Workflows](https://docs.mendix.com/refguide/workflows/) · [User Task](https://docs.mendix.com/refguide/user-task/) · [Workflow Security](https://docs.mendix.com/refguide/workflow-properties/#security) · MxScout `public/secrisks.js` — MXS-315; the workflow security rules learnt building a test application (CRAFT-151).
+
+### `wf-task-page-open` — A task page that opens for roles the user task does not target
+
+*finding or worth knowing · P2 or P1 or P3 · access · LCNC-SEC-02 · no Mendix code · risk id `mx-wf-task-page-open-<workflow>-<user task>`*
+
+**What is wrong.** The task page of a user task targeted by role is visible for module roles held by user roles the task does not target, that neither administer the application nor workflows. At Production security Mendix's own access rule on System.WorkflowUserTask shows each user only the tasks targeted or assigned to them, so it is worth knowing (P3); below Production the page may be opened on any task (P2, P1 for the guest role).
+
+**Build it this way.** A task page is visible for the module roles of the user roles its task targets and for the workflow administrator's role, nothing else.
+
+**Fix an existing model.** On the task page, Properties › Visible for, keep only the targeted roles' module roles and the workflow administrator's role.
+
+**Source.** [Workflows](https://docs.mendix.com/refguide/workflows/) · [User Task](https://docs.mendix.com/refguide/user-task/) · [Workflow Security](https://docs.mendix.com/refguide/workflow-properties/#security) · MxScout `public/secrisks.js` — MXS-315; the workflow security rules learnt building a test application (CRAFT-151).
+
+### `wf-admin-broad` — A workflow administrator role held by a role that decides tasks, by everyone or by guests
+
+*finding or lead (not a risk: for the risk skill) · P1 or P2 · access · LCNC-SEC-02 · no Mendix code · risk id `mx-wf-admin-broad-<module role>`*
+
+**What is wrong.** A module role that administers workflows — named so, opening a workflow's admin page, or allowed on a flow that aborts, retries, jumps or locks instances — is held by a user role that does not administer the application and that is targeted by a user task (it can jump past the next approval), by every such role, or by the guest role (P1). Known only by its name, it is a lead.
+
+**Build it this way.** Workflow administration (abort, retry, jump, lock) belongs to a user role of its own for the few operators who fix failed instances, never to the roles that decide the tasks.
+
+**Fix an existing model.** Take the workflow administrator module role off the user roles that decide tasks (and off the guest role), and give it to a user role for the operators.
+
+**Source.** [Workflows](https://docs.mendix.com/refguide/workflows/) · [User Task](https://docs.mendix.com/refguide/user-task/) · [Workflow Security](https://docs.mendix.com/refguide/workflow-properties/#security) · MxScout `public/secrisks.js` — MXS-315; the workflow security rules learnt building a test application (CRAFT-151).
+
+### `wf-task-page-closed` — A targeted role that cannot open its task page or read the workflow context
+
+*code quality list (not a risk) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-wf-task-page-closed-<workflow>-<user task>`*
+
+**What is wrong.** A user task targets a user role that holds none of the module roles its task page is visible for, or has no task page, or — at Production security — the role has no access rule on the workflow's context entity: the task waits in the inbox and nobody can complete it.
+
+**Build it this way.** The task page is visible for the targeted users' module roles and the workflow administrator's, and the targeted role may read the context entity.
+
+**Fix an existing model.** Add the targeted roles' module roles to the task page's Visible for and give them read access on the context entity, limited by XPath where it should be.
+
+**Source.** [Workflows](https://docs.mendix.com/refguide/workflows/) · [User Task](https://docs.mendix.com/refguide/user-task/) · MxScout `public/secrisks.js` — MXS-315; the workflow security rules learnt building a test application (CRAFT-151).
+
+### `wf-targeting-empty` — A user task whose targeting names a role the app does not have
+
+*code quality list (not a risk) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-wf-targeting-empty-<workflow>-<user task>`*
+
+**What is wrong.** The targeting XPath of a user task names a user role ([%UserRole_X%]) App Security does not define, so it finds nobody — and a user task with nobody targeted fails the workflow instance.
+
+**Build it this way.** Targeting never comes out empty: it names user roles the app has, or a group, and is checked again when a role is renamed.
+
+**Fix an existing model.** Change the targeting to a user role App Security has, or target a group.
+
+**Source.** [Workflows](https://docs.mendix.com/refguide/workflows/) · [User Task](https://docs.mendix.com/refguide/user-task/) · MxScout `public/secrisks.js` — MXS-315; the workflow security rules learnt building a test application (CRAFT-151).
+
+### `wf-current-user` — A workflow that reads the current user
+
+*code quality list (not a risk) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-wf-current-user-<workflow>`*
+
+**What is wrong.** [%CurrentUser%] or $currentUser appears in a workflow's targeting, a decision, a task's name or description, a microflow call's parameters, or a microflow the workflow calls: the workflow engine runs as System, with no signed-in user, so the value is empty.
+
+**Build it this way.** A workflow keeps the people it needs on its context (an association set when it starts) and never reads the current user.
+
+**Fix an existing model.** Store the person on the workflow context when the workflow starts, and read it from there instead of the current user.
+
+**Source.** [Workflows](https://docs.mendix.com/refguide/workflows/) · [User Task](https://docs.mendix.com/refguide/user-task/) · MxScout `public/secrisks.js` — MXS-315; the workflow security rules learnt building a test application (CRAFT-151).
+
+### `wf-no-admin` — Workflows with no administrator role
+
+*code quality list (not a risk) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-wf-no-admin-app`*
+
+**What is wrong.** The application has workflows and no module role that administers them — none named so, none opening a workflow admin page, none allowed on a flow that aborts, retries or jumps instances: when an instance fails, only a developer can fix it.
+
+**Build it this way.** A WorkflowAdmin module role, with the admin pages (or Workflow Commons'), is given to a user role for the operators.
+
+**Fix an existing model.** Add a workflow administrator module role with the admin pages, and give it to a user role for the operators.
+
+**Source.** [Workflows](https://docs.mendix.com/refguide/workflows/) · [User Task](https://docs.mendix.com/refguide/user-task/) · MxScout `public/secrisks.js` — MXS-315; the workflow security rules learnt building a test application (CRAFT-151).
 
 ## Judged by an agent — no check
 

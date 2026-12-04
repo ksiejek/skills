@@ -1312,6 +1312,8 @@
         // A link to a risk that no longer counts opens it under All, where it is listed.
         if (patch.view === 'risks' && patch.sub && !rf.st && riskIndexOf(patch.sub) >= risks.length) rf.st = 'all';
         if (patch.view !== undefined && patch.view !== st.view) { st.dmod = null; st.dq = ''; }
+        // A workflow's drawing is left when the page, the module or its tab changes, unless the link names one.
+        if (patch.wf === undefined && (patch.view !== undefined || patch.module !== undefined || patch.mtab !== undefined)) { st.wf = null; st.wstep = null; }
         // Another flow: its own first step, nothing traced.
         if (patch.key !== undefined && patch.key !== st.key) { st.step = patch.step || null; st.trace = null; }
         Object.keys(patch).forEach(function (k) { st[k] = patch[k]; });
@@ -1342,7 +1344,7 @@
       //   #/                      Overview, ?s=users etc. for one of its sections
       //   #/processes/{n}         0 = the whole application, 1.. = a process
       //   #/assist/{kind}/{id}    an item on the Assist page (in MxScout only); #/tickets/{id} and #/changes/{id} open it there too
-      //   #/modules/{Module}
+      //   #/modules/{Module}      ?tab=… its tab, ?wf={Module.Workflow} a workflow's drawing, &step=N its step
       //   #/flows/{Module.Name}   ?seg=all|mf|nf|pg the list, ?step=N the step, ?var=Name the trace
       //   #/domain/{Module}/{Entity}
       //   #/architecture?s={section}  #/risks/{R-012}  #/quality/{check}  #/developers/{tab}
@@ -1378,7 +1380,7 @@
         if (st.view === 'domain' && arg) { var e = arg.replace('/', '.'); st.entity = data.entities[e] ? e : arg; st.dmodule = arg.split('/')[0]; }
         if (st.view === 'domain') st.dview = q.view === 'list' ? 'list' : null;
         if (st.view === 'modules' && arg) st.module = arg;
-        if (st.view === 'modules') { st.mtab = q.tab || null; st.msort = q.sort || null; }
+        if (st.view === 'modules') { st.mtab = q.tab || null; st.msort = q.sort || null; st.wf = q.wf || null; st.wstep = st.wf && /^\d+$/.test(q.step || '') ? Number(q.step) : null; }
         if (st.view === 'arch') { st.amod = q.mod || null; st.arole = q.role || null; }
         if (st.view === 'dev') { st.dmod = q.mod || null; st.dq = q.q || ''; }
         if (st.view === 'processes') st.proc = arg && /^\d+$/.test(arg) ? Number(arg) : 0;
@@ -1417,6 +1419,8 @@
           var mq = q ? [q] : [];
           if (s.view === 'modules' && s.mtab) mq.push('tab=' + s.mtab);
           if (s.view === 'modules' && s.msort && s.msort !== 'az') mq.push('sort=' + s.msort);
+          if (s.view === 'modules' && s.wf) mq.push('wf=' + encodeURIComponent(s.wf));
+          if (s.view === 'modules' && s.wf && s.wstep) mq.push('step=' + s.wstep);
           if (s.view === 'arch' && s.amod) mq.push('mod=' + encodeURIComponent(s.amod));
           if (s.view === 'arch' && s.arole) mq.push('role=' + encodeURIComponent(s.arole));
           if (s.view === 'dev' && s.dmod) mq.push('mod=' + encodeURIComponent(s.dmod));
@@ -1608,6 +1612,9 @@
         window.MxDocsSecurity.draw({ h: h, ln: ln, main: main, setTitle: setTitle, plural: plural, _: _, countOf: countOf, statusLabel: TRI.label || null, data: data, sec: sec, st: st, flowKey: flowKey, modelRead: modelRead, fmtDate: fmtDate,
           go: go, add: add, rf: srf, levelName: levelName, levelWhen: levelWhen, modLabel: modLabel, OTHER: RISK_OTHER, places: places, inModules: inModules, kindTag: kindTag, navIcon: navIcon,
           brk: brk, whereOf: whereOf, fcBars: fcBars, fcMods: fcMods, rkListHead: rkListHead, rkGroup: rkGroup, rkRow: rkRow, rkTop: rkTop, rkPlace: rkPlace, rkFrame: rkFrame });
+        // The Marketplace guard's URGENT UPDATE badges and last check on top of the review (Team only, never exported).
+        var alarmCard = opts.alarmCard ? opts.alarmCard('security') : null;
+        if (alarmCard) main.insertBefore(alarmCard, main.firstChild);
       } };
       function draw() {
         Object.keys(navBtns).forEach(function (k) { navBtns[k].classList.toggle('on', k === st.view || (st.view === 'refs' && k === 'refs:' + (st.seg === 'nanoflow' || st.seg === 'page' ? st.seg : 'microflow'))); });
@@ -1799,7 +1806,9 @@
           }))),
           opts.only ? null : h('div', { class: 'dx-toc-file' }, [h('b', { text: _('This file') }), h('span', { text: _('One HTML file. It opens in any browser, offline, with no password. A Markdown copy with the same content reads well in AI tools.') }), opts.preview ? null : mdButton()])
         ]);
-        main.appendChild(h('div', { class: 'dx-ov' }, [h('article', { class: 'dx-ov-doc' }, [hero, trustCard, pair, does, health, tests, next, noDrawings]), toc]));
+        // The Marketplace guard's URGENT UPDATE badges first, above everything (opts.alarmCard, public/marketplace-alarms.js; never in the exported file).
+        var alarmCard = opts.alarmCard ? opts.alarmCard('overview') : null;
+        main.appendChild(h('div', { class: 'dx-ov' }, [h('article', { class: 'dx-ov-doc' }, [alarmCard, hero, trustCard, pair, does, health, tests, next, noDrawings]), toc]));
         onScroll = function () {
           var top = main.getBoundingClientRect().top + 120, cur = secs[0].id;
           secs.forEach(function (x) { if (x.node.getBoundingClientRect().top <= top) cur = x.id; });
@@ -2065,6 +2074,36 @@
         });
         return out;
       }
+      // ---------- a workflow, drawn like a microflow ----------
+      function workflowOf(qn) { return (data.workflows || []).filter(function (w) { return w.name === qn && w.flow; })[0] || null; }
+      // What a step names, as a link to its page here: a microflow or a page on Microflows & pages, an entity in the
+      // domain model, another workflow on its module's page. null when this file does not hold it.
+      function workflowLink(kind, qn, attrs, kids) {
+        if (kind === 'entity') return data.entities[qn] ? ln({ view: 'domain', entity: qn }, attrs, kids) : null;
+        if (kind === 'workflow') return workflowOf(qn) ? ln({ view: 'modules', module: qn.slice(0, qn.indexOf('.')), mtab: 'contents', wf: qn, wstep: null }, attrs, kids) : null;
+        var k = flowKey(qn, SEG_OF[kind]);
+        return k ? ln({ view: 'refs', module: data.flows[k].module, seg: data.flows[k].kind, key: k }, attrs, kids) : null;
+      }
+      function drawWorkflow(w, m) {
+        var row = (m.wf || []).filter(function (x) { return m.n + '.' + x[0] === w.name; })[0] || [];
+        return h('div', { class: 'dx-md dx-wf' }, [
+          h('div', { class: 'dx-md-head' }, [
+            ln({ view: 'modules', module: m.n, mtab: 'contents' }, { class: 'dx-wf-back' }, ['← ' + _('Back to module {0}', [m.n])]),
+            h('span', { class: 'dx-pd-eye', text: _('Workflow') }),
+            h('h2', { class: 'mono', text: w.name.slice(w.name.indexOf('.') + 1) }),
+            row[4] ? h('p', { class: 'dx-pd-lead', text: row[4] + (row[5] ? ' (' + _('may be out of date: the workflow changed since this was written') + ')' : '') }) : w.title ? h('p', { class: 'dx-pd-lead', text: w.title }) : null,
+            h('div', { class: 'dx-md-facts' }, [[w.steps, _('steps')], [w.tasks, _('user tasks')]].map(function (f) {
+              return h('span', { class: 'dx-md-fact' }, [h('span', { class: 'mono', text: String(f[0]) }), h('small', { text: f[1] })]);
+            }))
+          ]),
+          window.MxWorkflowDiagram.view(w, { step: st.wstep, link: workflowLink, onStep: function (no) {
+            // A step picked is a place on the page: the address follows it, nothing is drawn again.
+            st.wstep = no;
+            if (opts.hash) { var to = hashOf(st); if (location.hash !== to) history.replaceState(null, '', to); }
+            if (opts.onState) opts.onState(st);
+          } })
+        ]);
+      }
       function drawModules() {
         var D = derived();
         var mods = D && D.modules ? D.modules : [];
@@ -2103,6 +2142,9 @@
           ], function () { go({ module: x.n }); });
         })));
 
+        // A workflow of this module opened from its Contents: its drawing in place of the module's tabs.
+        var wfE = st.wf && window.MxWorkflowDiagram ? workflowOf(st.wf) : null;
+        if (wfE && wfE.name.slice(0, wfE.name.indexOf('.')) === m.n) { main.appendChild(drawWorkflow(wfE, m)); return; }
         var usesK = Object.keys(m.uses || {}), byK = Object.keys(usedBy[m.n] || {});
         var story2 = paragraphs(m.story), notes = m.notes || [];
         var hasAbout = !!(m.sum || story2.length || notes.length);
@@ -2113,8 +2155,8 @@
         if (tab === 'risks' && !risks.length) tab = 'contents';
         function toTab(t2) { return function () { go({ mtab: t2 }); }; }
         var nR = rTotal(m), mp2 = PM[m.n] || null;
-        var facts = [[cnt(m, 'mf'), _('microflows'), 'contents'], [cnt(m, 'nf'), _('nanoflows'), 'contents'], [cnt(m, 'pg'), _('pages'), 'contents'], [m.ent.length, _('entities'), 'contents'],
-          [usesK.length + ' · ' + byK.length, _('uses · used by'), 'links']].concat(mp2 ? [[planN(m), _('in plan · {0}', [mp2.from.key]), 'contents', 'plan']] : []).concat(risks.length ? [[nR, ['P1', 'P2', 'P3'].map(function (l, k) { return m.risk[k] ? m.risk[k] + ' ' + l : null; }).filter(Boolean).join(' · ') || _('risks'), 'risks', m.risk[0] ? 'p1' : '']] : []);
+        var facts = [[cnt(m, 'mf'), _('microflows'), 'contents'], [cnt(m, 'nf'), _('nanoflows'), 'contents'], [cnt(m, 'pg'), _('pages'), 'contents'], [m.ent.length, _('entities'), 'contents']].concat(m.wf ? [[m.wf.length, _('workflows'), 'contents']] : []).concat([
+          [usesK.length + ' · ' + byK.length, _('uses · used by'), 'links']]).concat(mp2 ? [[planN(m), _('in plan · {0}', [mp2.from.key]), 'contents', 'plan']] : []).concat(risks.length ? [[nR, ['P1', 'P2', 'P3'].map(function (l, k) { return m.risk[k] ? m.risk[k] + ' ' + l : null; }).filter(Boolean).join(' · ') || _('risks'), 'risks', m.risk[0] ? 'p1' : '']] : []);
         var wrap = h('div', { class: 'dx-md' }, [
           h('div', { class: 'dx-md-head' }, [
             h('span', { class: 'dx-pd-eye', text: m.mp ? _('Marketplace module') : mp2 && mp2.state === 'new' ? _('Planned module · not in the model yet') : _('Own module') }),
@@ -2124,7 +2166,7 @@
               return h('button', { type: 'button', class: 'dx-md-fact', onclick: toTab(f[2]) }, [h('span', { class: 'mono' + (f[3] ? ' ' + f[3] : ''), text: String(f[0]) }), h('small', { text: f[1] })]);
             }))
           ]),
-          h('div', { class: 'dx-tabs2', role: 'tablist' }, [['about', _('About')], ['contents', _('Contents'), m.items.length + m.ent.length], ['links', _('Connections'), usesK.length + byK.length]].concat(risks.length ? [['risks', _('Risks'), nR]] : []).map(function (b) {
+          h('div', { class: 'dx-tabs2', role: 'tablist' }, [['about', _('About')], ['contents', _('Contents'), m.items.length + m.ent.length + (m.wf ? m.wf.length : 0)], ['links', _('Connections'), usesK.length + byK.length]].concat(risks.length ? [['risks', _('Risks'), nR]] : []).map(function (b) {
             var on = tab === b[0];
             return h('button', { type: 'button', role: 'tab', class: on ? 'on' : '', 'aria-selected': on ? 'true' : 'false', onclick: toTab(b[0]) }, [b[1], b[2] !== undefined ? h('span', { class: 'mono', text: String(b[2]) }) : null]);
           }))
@@ -2176,6 +2218,16 @@
             h('div', { class: 'dx-mc-cols one' }, [h('div', { class: 'dx-mc-col' }, [h('span', { class: 'dx-cap', text: _('Entities') + ' · ' + m.ent.length })].concat(m.ent.map(function (e) {
               var q = m.n + '.' + e;
               var pe = data.entities[q] && data.entities[q].plan; return data.entities[q] ? ln({ view: 'domain', entity: q }, { class: 'dx-mc-item ent' + (pe ? ' plan' : '') }, [h('span', { class: 'dx-mc-n', text: e }), pe ? planTag(pe) : null]) : h('div', { class: 'dx-mc-item' }, [h('span', { class: 'dx-mc-n', text: e })]);
+            })))])]));
+          // The module's workflows: name, context entity and steps; a click opens its drawing.
+          if (m.wf) cards.push(h('section', { class: 'dx-mc' }, [h('div', { class: 'dx-mc-h' }, [h('b', { class: 'mono', text: _('Workflows') }), h('span', { text: _('context entity · steps') }), h('span', { class: 'mono dx-fc-n', text: String(m.wf.length) })]),
+            h('div', { class: 'dx-mc-cols one' }, [h('div', { class: 'dx-mc-col' }, [h('span', { class: 'dx-cap', text: _('Workflows') + ' · ' + m.wf.length })].concat(m.wf.map(function (w) {
+              var wq = m.n + '.' + w[0], wattrs = { class: 'dx-mc-item wf', title: wq };
+              var wkids = [h('span', { class: 'dx-mc-n', text: w[0] }),
+                h('small', { text: (w[1] || _('no context entity')) + ' · ' + count(w[2], 'step', 'steps') }),
+                // what the workflow is for, written from its steps; marked when the workflow changed since.
+                w[4] ? h('p', { class: 'dx-mc-desc', text: w[4] + (w[5] ? ' (' + _('may be out of date: the workflow changed since this was written') + ')' : '') }) : null];
+              return window.MxWorkflowDiagram && workflowOf(wq) ? ln({ view: 'modules', module: m.n, mtab: 'contents', wf: wq, wstep: null }, wattrs, wkids) : h('div', wattrs, wkids);
             })))])]));
           wrap.appendChild(h('div', { class: 'dx-md-sec' }, [h('p', { class: 'dx-md-hint', text: _('Grouped by the first part of each name: a role prefix such as ACT_ or SUB_, or the entity the flows work on. Struck-through names are not reached from anywhere.') }),
             cards.length ? h('div', { class: 'dx-mc-grid' }, cards) : h('p', { class: 'dx-empty', text: _('This module holds nothing.') })]));
@@ -2285,6 +2337,8 @@
             draw();
           },
           openFlow: function (kind, qn) { var k = flowKey(qn, SEG_OF[kind]); if (k) go({ view: 'refs', key: k, seg: seg === 'all' ? 'all' : data.flows[k].kind }); },
+          // "used by workflow" on a microflow or a page: the workflow's drawing on its module's page.
+          openWorkflow: function (qn) { if (workflowOf(qn)) go({ view: 'modules', module: qn.slice(0, qn.indexOf('.')), mtab: 'contents', wf: qn, wstep: null }); },
           openRef: function (kind, qn) {
             if (kind === 'entity') { if (data.entities[qn]) go({ view: 'domain', entity: qn }); return; }
             var k = flowKey(qn, SEG_OF[kind]);

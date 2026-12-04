@@ -357,7 +357,8 @@ function shaped(f) {
       processes: (Array.isArray(f.app.processes) ? f.app.processes : []).filter((p) => p && s(p.name)).map((p) => ({ name: s(p.name), summary: s(p.summary), story: s(p.story),
         steps: Array.isArray(p.steps) ? p.steps : [], flows: Array.isArray(p.flows) ? p.flows : [], diagram: Array.isArray(p.diagram) ? p.diagram : [] })) };
   }
-  ['modules', 'microflows', 'nanoflows', 'pages', 'entities'].forEach((k) => {
+  ['modules', 'microflows', 'nanoflows', 'pages', 'entities', 'workflows'].forEach((k) => {
+    if (k === 'workflows' && !Object.keys(f[k] || {}).length) return; // only a project with workflows has the key
     out[k] = {};
     Object.keys(f[k] || {}).sort().forEach((q) => {
       const v = f[k][q];

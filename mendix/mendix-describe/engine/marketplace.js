@@ -183,6 +183,9 @@
         { name: 'Administrator', admin: true, source: 'docs', may: 'Configures the identity providers on OIDC_Client_Overview.' },
         { name: 'User', source: 'docs', may: 'Signs in through OIDC.' }
       ] },
+    // MXS-317: in the advisory table (SSA-545865); its module roles are not read here yet, so none are claimed.
+    { name: 'OIDCProvider', match: /^oidc_?provider$/i, link: DOCS + 'oidc-provider/',
+      about: 'Makes the app an OpenID Connect identity provider, so other apps can sign their users in with the accounts of this one.' },
     { name: 'LDAP', match: /^ldap(module)?$/i, link: DOCS + 'ldap/',
       about: 'Synchronises users, their groups and active state from a directory such as Active Directory, maps groups to user roles, and can require an LDAP sign-in.',
       roles: [{ name: 'LdapAdmin', admin: true, source: 'docs', may: 'Configures the directory connection, the synchronisation and the group-to-role mapping.' }] },

@@ -1,6 +1,6 @@
 {
   "MxScout/skills/mendix-assist": "5d71ed5a930cc39526c6336fd4b66fa01470a6000c0dc5007db2d71bcd37822e",
-  "MxScout/skills/mendix-describe": "dcd9f3663a1d76543328b87c2e4fce153b9b547f3f7c1b664f81e96d21ba48a1",
+  "MxScout/skills/mendix-describe": "6feb3d43e3704fa25690c2fea14a4528a3d5402ba087ee7aeec85ba8f9af0146",
   "MxScout/skills/mendix-brief": "0c8a1c11676b78eb3ad9311e447e744045285f122579a542941a85cb0088bc2b",
   "MxScout/skills/mendix-change-proposal": "e438355c8e0ab3075844099b5085b7a4123076c8db833b77a6279063809bedea",
   "MxScout/skills/mendix-testcases": "7ce2e3ed5354c51d8b5549b0f354f275ff58b87fe7cbd9041227f49eac78803a",
@@ -17,5 +17,5 @@
   "MxScout/skills/mendix-nightly": "85bbc9b3cf6c4d92f1e4efe78561f6889bfe9d09546c43f799bc14827b347449",
   "MxScout/skills/mendix-comments": "689510285cd10072a8469115eb653d3ae8f75b0e52e0f3d0d3e629ff7c576b0f",
   "MxScout/skills/mendix-risk": "ecdd46a5aabd4af3951088ae5c2215fd49a954e64cef07b1c8990ca6374dddff",
-  "MxScout/skills/mendix-compare": "c23dbc33b493d5025a902961494157337d9195f158f7d7dd93e8ea04f1138224"
+  "MxScout/skills/mendix-compare": "07dcffe77072298bc98989207582c1e3f7699bf151b29359e3d5e570cd91785a"
 }

@@ -74,7 +74,12 @@
     'guard-auth-loose': 'An authentication microflow that matches a secret loosely', 'guard-sub-callable': 'A sub-microflow the client can call, that stores or sends',
     'access-text-open': 'A text or file store read in full',
     // MXS-305.
-    'flow-roles-unused': 'Allowed roles on microflows nothing in the client calls', 'service-role-pages': 'A role that calls a service by password and opens pages'
+    'flow-roles-unused': 'Allowed roles on microflows nothing in the client calls', 'service-role-pages': 'A role that calls a service by password and opens pages',
+    // MXS-315: workflows.
+    'wf-task-broad': 'A workflow user task targeted to every user or the guest role', 'wf-task-page-open': 'A task page that opens for roles the user task does not target',
+    'wf-admin-broad': 'A workflow administrator role held by a role that decides tasks, by everyone or by guests',
+    'wf-task-page-closed': 'A targeted role that cannot open its task page or read the workflow context', 'wf-targeting-empty': 'A user task whose targeting names a role the app does not have',
+    'wf-current-user': 'A workflow that reads the current user', 'wf-no-admin': 'Workflows with no administrator role'
   };
 
   function str(v) { return v === null || v === undefined ? '' : String(v); }
@@ -488,6 +493,22 @@
         say({ do: 'remove', in: APP_SECURITY + ' › User roles › ' + str(src.userRole) + ' › Module roles', userRole: src.userRole,
           text: 'Take the module roles that open ' + list(src.services || []) + ' off "' + str(src.userRole) + '", once no person needs to call the service' + ((src.services || []).length > 1 ? 's' : '') + '.' });
         break;
+      case 'wf-task-broad':
+        say({ do: 'set', in: modOf(src.workflow) + ' › ' + shortQn(src.workflow) + ' › the user task "' + str(src.task) + '" › Properties › Targeting', setting: 'Targeting',
+          value: 'XPath', text: 'Set Targeting to an XPath that names the user roles who make this decision: [System.UserRoles = \'[%UserRole_<Role>%]\'] (or a group).' });
+        if (src.page) say({ do: 'remove', in: str(src.page) + ' › Properties › Visible for', text: 'On ' + src.page + ', keep only the module roles of those user roles and the workflow administrator\'s' + (src.guest ? '; take the guest role\'s module roles off' : '') + '.' });
+        break;
+      case 'wf-task-page-open':
+        r.decide = 'Whether ' + list(quoted(src.extra || [])) + ' should see "' + str(src.task) + '" tasks at all — if yes, target them too.';
+        say({ do: 'remove', in: str(src.page) + ' › Properties › Visible for', text: 'On ' + src.page + ', keep only the module roles of ' + list(quoted(src.targeted || [])) + ' and the workflow administrator\'s.' });
+        break;
+      case 'wf-admin-broad':
+        r.decide = 'Who fixes failed workflow instances — a few operators, not the people who decide the tasks.';
+        (src.guest ? [src.userRole] : (src.decide || []).length ? src.decide : (src.holders || [])).forEach(function (u) {
+          say({ do: 'remove', in: APP_SECURITY + ' › User roles › ' + u + ' › Module roles', userRole: u, moduleRole: src.moduleRole, text: 'Take ' + src.moduleRole + ' off the user role "' + u + '".' });
+        });
+        say({ do: 'give', in: APP_SECURITY + ' › User roles', moduleRole: src.moduleRole, text: 'Give ' + src.moduleRole + ' to a user role of its own for the operators (WorkflowAdmin).' });
+        break;
       case 'market-unused':
         r.module = src.module || null;
         r.decide = 'Whether anything outside the model needs ' + str(src.module) + ' — a widget, a Java action, a deployment setting — and whether its data may go: deleting a module deletes its data.';
@@ -742,6 +763,28 @@
         t.real = 'It signs in and ' + str(src.pages) + ' page' + (src.pages > 1 ? 's open' : ' opens') + ' for it: the integration’s password is also a way in to the application.';
         t.safe = 'The account cannot sign in to the application, or no page opens for it.';
         break;
+      case 'wf-task-broad':
+        t.who = src.guest ? 'Anybody, not signed in' : 'A user who has only the role "' + str(src.userRole) + '"';
+        t.given = 'A running instance of ' + str(src.workflow) + ' waiting at the user task "' + str(src.task) + '" (' + str(src.targeting) + ').';
+        t.steps = [src.guest ? 'Open the application without signing in.' : 'Sign in as that user.', 'Open the task inbox (or a list of WorkflowUserTask) and open the task "' + str(src.task) + '"' + (src.page ? ' on ' + src.page : '') + '.', 'Choose an outcome.'];
+        t.real = src.impact;
+        t.safe = 'The task is not in the inbox and the page does not open for this user.';
+        break;
+      case 'wf-task-page-open':
+        t.who = signIn(src.extra || [], admins);
+        t.given = 'A "' + str(src.task) + '" task targeted to ' + list(quoted(src.targeted || [])) + ', not to this user.';
+        t.steps = ['Sign in as that user.', CONSOLE + '.', 'mx.data.get({ xpath: "//System.WorkflowUserTask", callback: function (l) { console.log(l.length); } })',
+          'Open ' + str(src.page) + ' on one of them (from a link, or by asking the page with that task).'];
+        t.real = src.impact;
+        t.safe = 'No task comes back, or the page opens empty: only the targeted users see the task.';
+        break;
+      case 'wf-admin-broad':
+        t.who = src.guest ? 'Anybody, not signed in' : 'A user who has only the role "' + str(src.userRole) + '"';
+        t.given = 'A running instance of a workflow' + ((src.decide || []).length ? ' at a step after the one this user decides' : '') + '.';
+        t.steps = [src.guest ? 'Open the application without signing in.' : 'Sign in as that user.', 'Open the workflow administration that ' + str(src.moduleRole) + ' grants (' + list(src.why || []) + ').', 'Abort the instance, or jump it to another activity.'];
+        t.real = src.impact;
+        t.safe = 'The administration does not open for this user, or offers no abort, retry or jump.';
+        break;
       case 'market-admin':
         t.who = 'A user who has only the role "' + src.userRole + '"';
         t.steps = ['Sign in as that user.', 'Open what ' + src.moduleRole + ' grants: ' + (list((ix.pagesOf[src.moduleRole] || []).filter(function (q) { return entered[q] || src.module === 'Administration'; }).slice(0, 3)) || 'the pages of ' + src.module) + '.'];
@@ -773,6 +816,232 @@
     var out = {};
     Object.keys(t).forEach(function (k) { if (t[k] && (!Array.isArray(t[k]) || t[k].length)) out[k] = Array.isArray(t[k]) ? t[k].map(function (s) { return cut(s, 600); }) : cut(t[k], 1200); });
     return out;
+  }
+
+  // ---------- workflows (MXS-315) ----------
+  // A workflow's user tasks decide something for the business: who is targeted, who may open the task page, and who
+  // administers running instances (abort, retry, jump past a step). Read from model.workflows (mpr.js readWorkflow,
+  // MXS-313) and App Security; the workflow building rules (CRAFT-151) give the code-quality list.
+  // A finding needs evidence, a scenario and its effect; what the model cannot prove is a lead.
+  var WF_ADMIN_ACTIONS = { WorkflowOperationAction: true, OpenWorkflowAction: true, ApplyJumpToOptionAction: true, GenerateJumpToOptionsAction: true,
+    LockWorkflowAction: true, UnlockWorkflowAction: true };
+  var WF_CURRENT_USER = /\[%CurrentUser%\]|\$currentUser\b/i;
+  // Every activity of a workflow, nested paths included (outcomes, boundary events, parallel paths, event sub-processes).
+  function wfActivities(w) {
+    var out = [];
+    function walk(list, depth) {
+      if (!Array.isArray(list) || depth > 60) return;
+      list.forEach(function (a) {
+        if (!a || typeof a !== 'object') return;
+        if (a.kind) out.push(a);
+        Object.keys(a).forEach(function (k) {
+          if (Array.isArray(a[k])) a[k].forEach(function (x) { if (x && Array.isArray(x.flow)) walk(x.flow, depth + 1); });
+        });
+        if (Array.isArray(a.flow)) walk(a.flow, depth + 1);
+      });
+    }
+    walk(w.flow, 0);
+    walk(w.eventSubProcesses, 0);
+    return out;
+  }
+  // Who a user task targets, as far as the model says: { all } | { roles, missing } | { unknown, text }.
+  function wfTarget(t, ix) {
+    t = t || { kind: 'none' };
+    if (t.kind === 'none') return { all: true, text: 'no targeting — every user is targeted' };
+    if (t.kind === 'xpath' || t.kind === 'group-xpath') {
+      var x = str(t.xpath).trim();
+      if (!x || /^\[\s*\]$/.test(x)) return { all: true, text: 'an empty XPath — every user is targeted' };
+      var named = [], re = /\[%UserRole_([^%\]]+)%\]/g, m;
+      while ((m = re.exec(x))) named.push(m[1]);
+      named = uniq(named);
+      if (!named.length || t.kind === 'group-xpath') return { unknown: true, text: 'the XPath ' + x };
+      // Only "is one of these roles": anything else in the XPath narrows it further, so the roles are an upper bound.
+      var only = x.replace(/\[%UserRole_[^%\]]+%\]/g, '').replace(/System\.UserRoles|\[|\]|=|'|"|\bor\b|\(|\)|\s/g, '') === '';
+      return { roles: named.filter(function (r) { return ix.role[r]; }), missing: named.filter(function (r) { return !ix.role[r]; }), only: only, text: 'the XPath ' + x };
+    }
+    return { unknown: true, text: t.kind === 'microflow' || t.kind === 'group-microflow' ? 'the microflow ' + str(t.microflow) : 'targeting of type ' + str(t.type || t.kind) };
+  }
+  // The module roles that administer workflows: { moduleRole: { why: [..], proven } } — proven when an admin page or
+  // a flow with a workflow-admin action grants it, not only its name.
+  function wfAdmins(model, ix, pageByQn) {
+    var out = {};
+    function put(mr, why, proven) {
+      if (!mr || mr === 'System.Administrator') return;
+      var o = out[mr] = out[mr] || { why: [], proven: false };
+      if (o.why.indexOf(why) === -1) o.why.push(why);
+      if (proven) o.proven = true;
+    }
+    var all = uniq([].concat((model.moduleRoles || []).map(function (r) { return r && (r.qualifiedName || (r.module && r.name ? r.module + '.' + r.name : null)); }),
+      [].concat.apply([], (model.userRoles || []).map(function (u) { return (u && u.moduleRoles) || []; }))));
+    all.forEach(function (mr) {
+      if (/workflow.?admin/i.test(shortQn(mr)) || (modOf(mr) === 'WorkflowCommons' && /admin/i.test(shortQn(mr)))) put(mr, 'its name says it administers workflows', false);
+    });
+    (model.workflows || []).forEach(function (w) {
+      var p = w && w.adminPage && pageByQn[w.adminPage];
+      if (p) (p.allowedModuleRoles || []).forEach(function (mr) { put(mr, 'opens ' + w.adminPage + ', the admin page of ' + w.qualifiedName, true); });
+    });
+    (model.microflows || []).concat(model.nanoflows || []).forEach(function (f) {
+      var nodes = (f && f.graph && f.graph.nodes) || [];
+      var acts = uniq(nodes.filter(function (n) { return n && WF_ADMIN_ACTIONS[n.action]; }).map(function (n) { return n.action; }));
+      if (acts.length) (f.allowedModuleRoles || []).forEach(function (mr) { put(mr, 'may run ' + f.qualifiedName + ', which ' + list(acts) + ' on workflow instances', true); });
+    });
+    return out;
+  }
+  // The workflow facts the checks weigh: { risks: [..], quality: [..] }, each ready for add().
+  function workflowFacts(model, ix, admins) {
+    var wfs = (model.workflows || []).filter(function (w) { return w && w.qualifiedName && !w.excluded; });
+    var res = { risks: [], quality: [] };
+    if (!wfs.length) return res;
+    var sec = model.security || {}, roles = Object.keys(ix.role).sort(), hasRoles = roles.length > 0;
+    var guest = sec.guestAccess && sec.guestUserRole && ix.role[sec.guestUserRole] ? sec.guestUserRole : null;
+    var nonAdmin = roles.filter(function (u) { return !admins[u]; });
+    var prod = sec.level === 'CheckEverything';
+    var pageByQn = {};
+    (model.pages || []).forEach(function (p) { if (p && p.qualifiedName) pageByQn[p.qualifiedName] = p; });
+    var wa = wfAdmins(model, ix, pageByQn), waRoles = Object.keys(wa).sort();
+    var waHolders = usersHolding(ix, waRoles);
+    var targetedAll = {};
+    // The user tasks, with who they target and who opens their page.
+    var tasks = [];
+    wfs.forEach(function (w) {
+      wfActivities(w).filter(function (a) { return a.kind === 'userTask' || a.kind === 'multiUserTask'; }).forEach(function (a) {
+        var tg = wfTarget(a.targeting, ix), page = a.page ? pageByQn[a.page] : null;
+        var pageRoles = page ? (page.allowedModuleRoles || []) : [];
+        var t = { w: w, a: a, name: str(a.caption || a.name), subject: w.qualifiedName + ' ' + str(a.name), tg: tg, page: a.page || null, pageDoc: page, pageRoles: pageRoles,
+          openers: page ? usersHolding(ix, pageRoles) : [] };
+        (tg.roles || []).forEach(function (r) { targetedAll[r] = (targetedAll[r] || []).concat(['"' + t.name + '" of ' + w.qualifiedName]); });
+        tasks.push(t);
+      });
+    });
+    function where(t) { return uniq([t.w.qualifiedName].concat(t.page ? [t.page] : [])); }
+    function taskName(t) { return 'the user task "' + t.name + '" of ' + t.w.qualifiedName; }
+
+    tasks.forEach(function (t) {
+      var tg = t.tg;
+      // 1. A user task targeted to an overly broad role: every user, every role by name, or the guest role.
+      if (hasRoles) {
+        var everyone = tg.all || (tg.roles && tg.only && nonAdmin.length >= 2 && nonAdmin.every(function (u) { return tg.roles.indexOf(u) !== -1; }));
+        var guestNamed = guest && tg.roles && tg.roles.indexOf(guest) !== -1;
+        if (everyone || guestNamed) {
+          // The challenge: who really acts is who is targeted AND opens the task page.
+          var aud = t.pageDoc ? t.openers.filter(function (u) { return tg.all || everyone || tg.roles.indexOf(u) !== -1; }) : [];
+          var audGuest = guest && aud.indexOf(guest) !== -1 && (tg.all || everyone || guestNamed);
+          var audPlain = aud.filter(function (u) { return !admins[u]; });
+          var ev = [taskName(t) + ' is targeted by ' + tg.text + '.',
+            t.pageDoc ? 'Its task page ' + t.page + ' is visible for ' + (list(t.pageRoles) || 'no module role') + (aud.length ? ', held by ' + list(quoted(aud)) : '') + '.' : 'It has no task page the model shows.'];
+          if (audGuest) {
+            res.risks.push({ check: 'wf-task-broad', subject: t.subject, register: 'finding', level: 'P1', where: where(t),
+              title: 'Anonymous visitors can act on ' + taskName(t),
+              detail: ev.join(' ') + ' The guest role "' + guest + '" is ' + (guestNamed ? 'named in the targeting' : 'among every user') + ' and opens the task page, so a visitor who is not signed in can pick up the task and complete it.',
+              fix: 'Target the task to the user roles that make this decision — [System.UserRoles = \'[%UserRole_<Role>%]\'] — and take the guest role\'s module roles off Visible for of ' + t.page + '.',
+              src: { evidence: ev, scenario: 'Open the application without signing in, open the task inbox and open the task "' + t.name + '".', impact: 'A visitor who is not signed in completes the decision of ' + t.w.qualifiedName + ' ("' + list((t.a.outcomes || []).map(function (o) { return str(o.value || o); })) + '").',
+                userRole: guest, task: t.name, workflow: t.w.qualifiedName, page: t.page, targeting: tg.text, audience: aud, guest: true } });
+          } else if (everyone && t.pageDoc && nonAdmin.length >= 2 && nonAdmin.every(function (u) { return aud.indexOf(u) !== -1; })) {
+            res.risks.push({ check: 'wf-task-broad', subject: t.subject, register: 'finding', level: 'P2', where: where(t),
+              title: 'Every signed-in role can act on ' + taskName(t),
+              detail: ev.join(' ') + ' Every user role that is not an administrator (' + list(quoted(nonAdmin)) + ') opens the task page, so anyone signed in can pick up the task and complete it.',
+              fix: 'Target the task to the user roles that make this decision — [System.UserRoles = \'[%UserRole_<Role>%]\'] — and keep only their module roles (and the workflow administrator\'s) on Visible for of ' + t.page + '.',
+              src: { evidence: ev, scenario: 'Sign in as a user who has only the role "' + nonAdmin[0] + '", open the task inbox and open the task "' + t.name + '".', impact: 'Any signed-in user completes the decision of ' + t.w.qualifiedName + ', not only the people it is meant for.',
+                userRole: nonAdmin[0], task: t.name, workflow: t.w.qualifiedName, page: t.page, targeting: tg.text, audience: aud } });
+          } else {
+            res.risks.push({ check: 'wf-task-broad', subject: t.subject, register: 'lead', where: where(t),
+              title: taskName(t) + ' targets ' + (guestNamed ? 'the guest role' : 'every user') + '; its task page decides who acts',
+              detail: ev.join(' ') + ' The targeting does not narrow who may take the task; only the page\'s roles do' + (audPlain.length ? ': ' + list(quoted(audPlain)) : '') + '.',
+              fix: 'Target the task to the user roles that make this decision — [System.UserRoles = \'[%UserRole_<Role>%]\'] — so the task inbox shows it only to them.',
+              src: { facts: ev, doubts: ['Whether every user holding ' + (list(t.pageRoles) || 'the task page\'s roles') + ' should decide every "' + t.name + '" task.', 'Whether a microflow or a menu opens the task page for other users.'], rank: 2 } });
+          }
+        }
+      }
+      // 2. A task page that opens for more roles than the task targets (and its administrators).
+      if (hasRoles && tg.roles && tg.roles.length && tg.only && t.pageDoc) {
+        var extra = t.openers.filter(function (u) { return tg.roles.indexOf(u) === -1 && !admins[u] && waHolders.indexOf(u) === -1; });
+        if (extra.length) {
+          var ev2 = [taskName(t) + ' targets ' + list(quoted(tg.roles)) + ' (' + tg.text + ').', 'Its task page ' + t.page + ' is visible for ' + list(t.pageRoles) + ', which ' + list(quoted(extra)) + ' also ' + (extra.length > 1 ? 'hold' : 'holds') + '.'];
+          var g2 = guest && extra.indexOf(guest) !== -1;
+          var src2 = { evidence: ev2, userRole: extra[0], extra: extra, task: t.name, workflow: t.w.qualifiedName, page: t.page, targeted: tg.roles, level: sec.level || null,
+            scenario: 'Sign in as a user who has only the role "' + extra[0] + '", and open ' + t.page + ' on a "' + t.name + '" task that is not theirs (a link to it, or the console).',
+            impact: 'A user the task is not targeted to sees the request and sets the outcome of "' + t.name + '".' };
+          var fix2 = 'On ' + t.page + ' › Properties › Visible for, keep only the module roles of ' + list(quoted(tg.roles)) + ' and the workflow administrator\'s; take off what ' + list(quoted(extra)) + ' hold' + (extra.length > 1 ? '' : 's') + '.';
+          if (!model.security) res.risks.push({ check: 'wf-task-page-open', subject: t.subject, register: 'lead', where: where(t), title: t.page + ' opens for roles ' + taskName(t) + ' does not target', detail: ev2.join(' '), fix: fix2,
+            src: { facts: ev2, doubts: ['The security level was not read: under Production the System access rule on WorkflowUserTask shows each user only their own tasks.'], rank: 3 } });
+          else if (prod && !g2) res.risks.push({ check: 'wf-task-page-open', subject: t.subject, register: 'note', where: where(t), title: t.page + ' opens for roles ' + taskName(t) + ' does not target',
+            detail: ev2.join(' ') + ' Security is at Production, so the System access rule on WorkflowUserTask shows each user only the tasks targeted or assigned to them: the page opens empty for the others. Narrow it all the same, so a change to that rule does not open it.',
+            fix: fix2, src: Object.assign({}, src2, { evidence: null }) });
+          else res.risks.push({ check: 'wf-task-page-open', subject: t.subject, register: 'finding', level: g2 ? 'P1' : 'P2', where: where(t), title: t.page + ' opens for roles ' + taskName(t) + ' does not target',
+            detail: ev2.join(' ') + (prod ? '' : ' Security is not at Production, so entity access does not limit which task the page shows: the client may open it on any task.') + (g2 ? ' The guest role "' + guest + '" is among them.' : ''),
+            fix: fix2, src: src2 });
+        }
+      }
+      // CRAFT-151 §10.2/§10.3: the targeted role must open the task page and read the context; the targeting must not be empty.
+      if (hasRoles && tg.missing && tg.missing.length) res.quality.push({ check: 'wf-targeting-empty', subject: t.subject, where: where(t),
+        title: taskName(t) + ' targets a user role the app does not have: ' + list(quoted(tg.missing)),
+        detail: 'The targeting (' + tg.text + ') names ' + list(quoted(tg.missing)) + ', which App Security does not define. The XPath finds nobody, and a user task with nobody targeted fails the workflow instance',
+        fix: 'Name a user role App Security has, or target a group, so the targeting is never empty.' });
+      if (hasRoles && tg.roles && tg.roles.length) {
+        var closed = tg.roles.filter(function (u) { return !t.pageDoc || t.openers.indexOf(u) === -1; });
+        if (closed.length) res.quality.push({ check: 'wf-task-page-closed', subject: t.subject, where: where(t),
+          title: t.pageDoc ? list(quoted(closed)) + ' cannot open the task page of ' + taskName(t) : taskName(t) + ' has no task page',
+          detail: t.pageDoc ? taskName(t) + ' targets ' + list(quoted(closed)) + ', but ' + t.page + ' is visible for ' + (list(t.pageRoles) || 'no module role') + ' only: the task waits in their inbox and nobody can complete it.'
+            : taskName(t) + ' names no page the model has, so the targeted users cannot open it.',
+          fix: 'Add the module roles of ' + list(quoted(closed)) + ' to Visible for of the task page (with the workflow administrator\'s).' });
+        var ctx = t.w.contextEntity && ix.ent[t.w.contextEntity];
+        if (ctx && Array.isArray(ctx.accessRules) && prod) {
+          var blind = tg.roles.filter(function (u) { var mrs = rolesOfUser(ix, u); return !ctx.accessRules.some(function (r) { return r && mrs.indexOf(r.moduleRole) !== -1; }); });
+          if (blind.length) res.quality.push({ check: 'wf-task-page-closed', subject: t.subject + ' context', where: [t.w.qualifiedName, t.w.contextEntity],
+            title: list(quoted(blind)) + ' cannot read ' + t.w.contextEntity + ', the context of ' + t.w.qualifiedName,
+            detail: taskName(t) + ' targets ' + list(quoted(blind)) + ', whose module roles have no access rule on ' + t.w.contextEntity + ': the task page opens without the request it is about.',
+            fix: 'Give the module role of ' + list(quoted(blind)) + ' read access on ' + t.w.contextEntity + ' (limited by XPath where it should be).' });
+        }
+      }
+    });
+
+    // 3. A broad workflow administrator role.
+    if (hasRoles) waRoles.forEach(function (mr) {
+      var holders = usersHolding(ix, [mr]).filter(function (u) { return !admins[u]; });
+      if (!holders.length) return;
+      var why = wa[mr].why, proven = wa[mr].proven;
+      var gH = guest && holders.indexOf(guest) !== -1 ? guest : null;
+      var decide = holders.filter(function (u) { return targetedAll[u]; });
+      var every = nonAdmin.length >= 2 && nonAdmin.every(function (u) { return holders.indexOf(u) !== -1; });
+      if (!gH && !decide.length && !every) return;
+      var ev3 = [mr + ' ' + list(why) + '.', 'It is held by ' + list(quoted(holders)) + ', ' + (holders.length > 1 ? 'which are' : 'which is') + ' not the administrator.'];
+      if (decide.length) ev3.push(list(quoted(decide)) + ' ' + (decide.length > 1 ? 'are' : 'is') + ' also targeted by ' + list(uniq([].concat.apply([], decide.map(function (u) { return targetedAll[u]; }))).map(function (s) { return 'the user task ' + s; })) + '.');
+      var title3 = gH ? 'Anonymous visitors hold the workflow administrator role ' + mr
+        : every ? 'Every user role holds the workflow administrator role ' + mr : list(quoted(decide)) + ' decide' + (decide.length > 1 ? '' : 's') + ' workflow tasks and administers the workflows too (' + mr + ')';
+      var who = gH || (decide.length ? decide[0] : holders[0]);
+      var src3 = { evidence: ev3, userRole: who, moduleRole: mr, holders: holders, decide: decide, why: why, guest: !!gH,
+        scenario: 'Sign in as a user who has only the role "' + who + '" and open the workflow administration (the admin page, or Workflow Commons\' admin pages) on a running instance.',
+        impact: gH ? 'A visitor who is not signed in aborts, restarts or jumps running workflows.' : decide.length ? 'Someone who should only decide their own step can jump the instance past the next approval, or abort and restart it: the approval chain is no longer enforced.' : 'Any signed-in user aborts, restarts or jumps running workflows.' };
+      var fix3 = 'Take ' + mr + ' off ' + list(quoted(gH ? [gH] : decide.length ? decide : holders)) + ' in ' + APP_SECURITY + ' and give it to a user role of its own for the few operators who fix failed instances.';
+      if (!proven) res.risks.push({ check: 'wf-admin-broad', subject: mr, register: 'lead', where: [mr], title: title3, detail: ev3.join(' ') + ' Only the name says it administers workflows: no admin page or admin action the model shows grants it.', fix: fix3,
+        src: { facts: ev3, doubts: ['What ' + mr + ' really grants: access to System.Workflow, an admin page, or Workflow Commons\' pages.'], rank: 2 } });
+      else res.risks.push({ check: 'wf-admin-broad', subject: mr, register: 'finding', level: gH ? 'P1' : 'P2', where: [mr], title: title3, detail: ev3.join(' '), fix: fix3, src: src3 });
+    });
+
+    // CRAFT-151 §10.5: the engine runs as System — no current user in a workflow, its targeting or the microflows it calls.
+    wfs.forEach(function (w) {
+      var hits = [];
+      wfActivities(w).forEach(function (a) {
+        var own = JSON.stringify(a, function (k, v) { return k === 'flow' ? undefined : v; });
+        if (WF_CURRENT_USER.test(own)) hits.push('the activity "' + str(a.caption || a.name) + '"');
+        [a.onCreatedMicroflow, a.targeting && a.targeting.microflow, a.kind === 'callMicroflow' ? a.microflow : null].forEach(function (q) {
+          var f = q && ix.flow[q];
+          if (f && f.graph && WF_CURRENT_USER.test(JSON.stringify(f.graph))) hits.push(q);
+        });
+      });
+      (w.microflows || []).forEach(function (q) { var f = ix.flow[q]; if (f && f.graph && WF_CURRENT_USER.test(JSON.stringify(f.graph))) hits.push(q); });
+      hits = uniq(hits);
+      if (hits.length) res.quality.push({ check: 'wf-current-user', subject: w.qualifiedName, where: [w.qualifiedName].concat(hits.filter(function (h) { return ix.flow[h]; })),
+        title: w.qualifiedName + ' reads the current user, and the workflow engine runs as System',
+        detail: 'The current user ([%CurrentUser%] or $currentUser) appears in ' + list(hits) + '. A workflow, its targeting and the microflows it calls run as System, with no signed-in user: the value is empty',
+        fix: 'Pass the person on the workflow context instead (an association set when the workflow starts), and read it from there.' });
+    });
+    // CRAFT-151 §10.4: without a workflow administrator role only a developer fixes a failed instance.
+    if (hasRoles && !waRoles.length) res.quality.push({ check: 'wf-no-admin', subject: 'app', where: wfs.map(function (w) { return w.qualifiedName; }),
+      title: 'No role administers the ' + wfs.length + ' workflow' + (wfs.length > 1 ? 's' : ''),
+      detail: 'No module role is named for workflow administration, opens a workflow admin page or may abort, retry or jump an instance. When an instance fails, only a developer can fix it',
+      fix: 'Add a WorkflowAdmin module role with the admin pages (or Workflow Commons\' pages), and give it to a user role for the operators.' });
+    return res;
   }
 
   // ---------- the whole list ----------
@@ -1297,6 +1566,15 @@
       });
     }
 
+    // MXS-315: workflows — who a user task targets, who opens its page, who administers instances; CRAFT-151's rules.
+    var wf = workflowFacts(model, ix, admins);
+    wf.risks.forEach(function (x) {
+      add(x.check, x.subject, x.register, x.level || null, 'access', x.title, x.detail, x.fix, x.where, null, x.src);
+    });
+    wf.quality.forEach(function (x) {
+      add(x.check, x.subject, 'quality', null, 'logic', x.title, x.detail, x.fix, x.where);
+    });
+
     // Rules MxScout could not follow (accessrule.js): not checked, said so.
     if (W.MxAccessRule && W.MxAccessRule.unfollowed) W.MxAccessRule.unfollowed(model).forEach(function (u) {
       notChecked.push({ check: 'access-rule', text: u.qualifiedName + ' — the rule for ' + u.moduleRole + ': ' + u.label, where: [u.qualifiedName] });
@@ -1360,6 +1638,9 @@
         else if (!roles) why = 'this model carries no user roles';
       } else if (/^access-/.test(check)) {
         if (!anyActivity) why = 'this model carries no flow activity';
+      } else if (/^wf-/.test(check)) {
+        if (!model.workflows) why = 'this model was read before MxScout read workflows';
+        else if (!roles && check !== 'wf-current-user') why = 'this model carries no user roles';
       } else if (/^(security-level|strict-mode-off|page-url-check|anon)$/.test(check)) {
         if (!model.security) why = 'the security settings were not read from this model';
       } else if (/^(role-no-module-role|role-manages-all|admin-wide-access|role-manages-no-pages|services-many-modules|service-role-pages|accounts|selfreg|market-admin|market-role-unused)$/.test(check)) {

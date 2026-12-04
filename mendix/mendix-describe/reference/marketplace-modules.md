@@ -2,7 +2,7 @@
 
 <!-- Made by tools/build-marketplace.js from MxScout's public/marketplace.js and public/advisories.js — edit those, then run the script. -->
 
-What each Marketplace module is, its module roles and which of them is the administrative one, and the known security advisories that name it — 28 modules, written on 2026-10-19 from each module’s page on docs.mendix.com. MxScout carries the same table and draws from it the Security screen’s Marketplace modules card and the documentation’s Marketplace modules.
+What each Marketplace module is, its module roles and which of them is the administrative one, and the known security advisories that name it — 29 modules, written on 2026-10-19 from each module’s page on docs.mendix.com. MxScout carries the same table and draws from it the Security screen’s Marketplace modules card and the documentation’s Marketplace modules.
 
 **How the skill uses it.** Every Marketplace module of the model gets a module description — one or two sentences, a `summary` only — written from this table and from the module’s `## module <Name> (Marketplace)` block in the pack: its version, whether the app uses it (and through what), the user roles that carry its module roles, and what MxScout concluded about them. **Never read a Marketplace module’s flows to describe it** — the pack does not list them, and the description says what the module is for in this app, not how it works inside. A module not in this table is described from its name and its contents only, and its description says “not in the catalogue”.
 
@@ -32,11 +32,12 @@ What each Marketplace module is, its module roles and which of them is the admin
 | `NativeMobileResources` | Widgets and actions for native and hybrid mobile apps. | none | — |
 | `OQL` | Lets microflows run free-form OQL queries and get rows, counts or a CSV file; the query is not checked and runs without entity access. | Administrator | — |
 | `PushNotifications` | Sends notifications to users’ phones and browsers when they are not using the app. | Administrator | — |
-| `SAML20` | Single sign-on with SAML 2.0: users sign in at the organisation’s identity provider, and accounts can be created on first sign-in with a set user role. | Administrator | CVE-2026-80465, CVE-2025-40758, CVE-2023-29129, CVE-2023-25957 |
+| `SAML20` | Single sign-on with SAML 2.0: users sign in at the organisation’s identity provider, and accounts can be created on first sign-in with a set user role. | Administrator | CVE-2026-80465, CVE-2026-89209, CVE-2025-40758, CVE-2023-29129, CVE-2023-25957 |
 | `UserCommons` | The user provisioning shared by the OIDC, SAML and SCIM modules (no page of its own on docs.mendix.com). | Administrator | — |
 | `WebActions` | Small browser actions: move the focus, scroll to an element, take a picture with the camera. | no module roles | — |
 | `ZipHandling` | Java actions to zip and unzip files (no page on docs.mendix.com). | none | — |
 | `OIDC` | Single sign-on with OpenID Connect; it can take user roles from the identity provider’s token and protect the app’s APIs with access tokens. | Administrator | CVE-2025-40571 |
+| `OIDCProvider` | Makes the app an OpenID Connect identity provider, so other apps can sign their users in with the accounts of this one. | no module roles | CVE-2026-124981 |
 | `LDAP` | Synchronises users, their groups and active state from a directory such as Active Directory, maps groups to user roles, and can require an LDAP sign-in. | LdapAdmin | CVE-2024-56841 |
 | `ForgotPassword` | Self-service sign-up and password reset for local accounts by an emailed link. | Administrator | CVE-2023-43623, CVE-2023-27464, CVE-2022-26313, CVE-2022-26314 |
 | `WorkflowCommons` | A starting kit for workflows: a task inbox, dashboards, an admin centre and reassigning the tasks of people who leave. | Administrator | CVE-2022-46664 |
@@ -190,7 +191,8 @@ Single sign-on with SAML 2.0: users sign in at the organisation’s identity pro
 - **Administrator** (admin) — Configures identity providers, keys, attribute mapping and user provisioning. *(not in the documentation; seen in a real model; what it may do read from a model at version 4.2.3)*
 - **Admin_ReadSAMLEntities** — Reads the SAML configuration and log. *(not in the documentation; seen in a real model; what it may do read from a model at version 4.2.3)*
 
-- CVE-2026-80465 (SSA-887643, 2026-09-03): Does not properly validate the SAML response signature, so in specific single sign-on configurations an attacker who has not signed in could take over an account — Mendix SAML (Mendix 9.24 compatible) below 3.6.27; Mendix SAML (Mendix 10 and Mendix 11 compatible) below 4.2.3. https://cert-portal.siemens.com/productcert/html/ssa-887643.html
+- CVE-2026-80465 (SSA-887643, 2026-09-03): Does not properly validate the SAML response signature, so in specific single sign-on configurations an attacker who has not signed in could take over an account — Mendix SAML (Mendix 9.24 compatible) below 3.6.29; Mendix SAML (Mendix 10 and Mendix 11 compatible) below 4.2.4. https://cert-portal.siemens.com/productcert/html/ssa-887643.html
+- CVE-2026-89209 (SSA-137528, 2026-10-26): Does not protect against replaying a SAML assertion in sign-ins the identity provider starts, so an attacker who has not signed in could get into the app by replaying a valid SAML response — Mendix SAML (Mendix 9 compatible) below 3.6.29; Mendix SAML (Mendix 10 and Mendix 11 compatible) below 4.2.4. https://cert-portal.siemens.com/productcert/html/ssa-137528.html
 - CVE-2025-40758 (SSA-395458, 2025-08-14): Does not enforce signature validation and binding checks strictly enough, so in specific single sign-on configurations an attacker who has not signed in could take over an account — Mendix SAML (Mendix 9.24 compatible) below 3.6.21; Mendix SAML (Mendix 10.12 compatible) below 4.0.3; Mendix SAML (Mendix 10.21 compatible) below 4.1.2. https://cert-portal.siemens.com/productcert/html/ssa-395458.html
 - CVE-2023-29129 (SSA-851884, 2023-06-13): Verifies SAML assertions insufficiently in a specific non-default configuration (the incomplete fix of CVE-2023-25957), so an attacker who has not signed in could get past authentication — Mendix SAML (Mendix 7 compatible) from 1.16.4 below 1.18.0; Mendix SAML (Mendix 8 compatible) from 2.2.0 below 2.4.0; Mendix SAML (Mendix 9 latest compatible) from 3.1.8 below 3.6.1; Mendix SAML (Mendix 9.6 compatible) below 3.2.7; Mendix SAML (Mendix 9.12/9.18 compatible) below 3.3.15. https://cert-portal.siemens.com/productcert/html/ssa-851884.html
 - CVE-2023-25957 (SSA-851884, 2023-03-14): Verifies SAML assertions insufficiently, so an attacker who has not signed in could get past authentication — Mendix SAML (Mendix 7 compatible) from 1.16.4 below 1.17.3; Mendix SAML (Mendix 8 compatible) from 2.2.0 below 2.3.0; Mendix SAML (Mendix 9 latest compatible) from 3.1.8 below 3.3.1; Mendix SAML (Mendix 9.6 compatible) below 3.2.7. https://cert-portal.siemens.com/productcert/html/ssa-851884.html
@@ -222,6 +224,14 @@ Single sign-on with OpenID Connect; it can take user roles from the identity pro
 - **User** — Signs in through OIDC. *(named in the documentation)*
 
 - CVE-2025-40571 (SSA-726617, 2025-05-13): Gives the Administrator role read and write access to every token, which someone changing the module during development could misuse — Mendix OIDC SSO (Mendix 9 compatible) below 3.3.1; Mendix OIDC SSO (Mendix 10.12 compatible) below 4.0.1; Mendix OIDC SSO V4.2 (Mendix 10 compatible) below 4.2.1; Mendix OIDC SSO V4.3 (Mendix 10 compatible) — no fixed version. https://cert-portal.siemens.com/productcert/html/ssa-726617.html
+
+## `OIDCProvider`
+
+Makes the app an OpenID Connect identity provider, so other apps can sign their users in with the accounts of this one. [Documentation](https://docs.mendix.com/appstore/modules/oidc-provider/)
+
+No module roles.
+
+- CVE-2026-124981 (SSA-545865, 2026-11-27): Does not check the integrity of the tokens sent to its token introspection endpoint and matches them by their jti alone, so an attacker who has not signed in and learns the jti of an active token could take over an account — Mendix OIDC Provider (Mendix 9 compatible) below 4.3.0; Mendix OIDC Provider (Mendix 10 and Mendix 11 compatible) below 6.0.0. https://cert-portal.siemens.com/productcert/html/ssa-545865.html
 
 ## `LDAP`
 
