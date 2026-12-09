@@ -50,6 +50,11 @@ Zasady obok: `sprinter` (tablica, kolumny, kto co robi), `raben-app` pkt 8 (demo
 
 ## 4. Przejście w przeglądarce (obowiązkowe przed oddaniem)
 
+0. Przypadki sprintu (`write_sprint_testcases`; Karol, 2026-12-09: „czy faktycznie powinny być tylko 16?”): co najmniej
+   jeden przypadek na każdą regułę BR-n, którą sprint buduje, i do tego przypadek negatywny dla każdej reguły, która coś
+   ogranicza („tylko”, „nigdy”, „nie może”, uprawnienia ról, limity, błędy z systemów zewnętrznych, wycofanie). Przypadek
+   łączy kilka reguł tylko wtedy, gdy naprawdę sprawdza każdą z nich, a `story` to historyjka, która daną rzecz zbudowała.
+   Sprint z kilkudziesięcioma regułami ma kilkadziesiąt przypadków, nie kilkanaście ścieżek szczęśliwych.
 1. Kroki bierzesz z przypadków testowych sprintu (`read_testcases` w MxScout, kryteria historyjek) i piszesz je od razu
    tak, jak zobaczy je tester: 1–7 kroków, po polsku, z perspektywy użytkownika, bez kluczy ticketów i nazw technicznych.
 2. Przechodzisz **dokładnie te kroki** w Claude in Chrome (skill `chrome-browser`) na demo, jako każda rola, której
