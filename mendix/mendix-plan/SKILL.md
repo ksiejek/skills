@@ -24,6 +24,37 @@ that is at once:
 
 It is one artefact, not four documents, so it cannot drift apart.
 
+## File mode: an agent in a Modeler Assist project folder
+
+When the folder you were started in (or the one the person names) holds `RULES.md` and `INDEX.md`, you work in **file mode**. This section replaces the rest of this skill for the job it names: ignore the MCP tools of a Team server, `agent.js` and the other scripts. There is no server and no network, unless the person asks for it. `RULES.md` of that folder is the one definition of every format you write; read it first, then `INDEX.md`, and follow it to the letter. It is not repeated here.
+
+Tool on a Team server, file in the folder:
+
+| On a Team server | In the project folder |
+|---|---|
+| `list_projects`, `read_index` | `INDEX.md` |
+| `read_module`, `read_document` | `modules/<Module>/overview.md`, `domain-model.md`, `microflows.md`, `nanoflows.md`, `pages.md`, `workflows.md` (one module at a time; follow the relative links) |
+| access facts | `modules/<Module>/access.md` |
+| rule hits | `modules/<Module>/findings.md` |
+| Marketplace modules and libraries | `marketplace.md` |
+| `read_descriptions` | `meanings/<Module>.md` |
+| `read_risks` / `list_risks` | `risks/<Module>.md` |
+| `read_raw` | none: never open `model/`; what the module files do not show is "not decided" |
+| `write_descriptions` | write `meanings/<Module>.md` |
+| `write_risks` | write `risks/<Module>.md` |
+| Marketplace review | write `updates/YYYY-MM-DD.md` |
+| something for people to read | write `notes/YYYY-MM-DD-topic.html` |
+
+Rules of file mode:
+
+1. Write only into `meanings/`, `risks/`, `updates/` and `notes/`, straight into the folder. Never edit `model/`, `modules/`, `skills/`, `INDEX.md`, `marketplace.md`, `RULES.md`, `AGENTS.md`. A re-import rewrites those; it never touches the four you write to.
+2. One module at a time. Say which module you are on and stop when it is done.
+3. Copy fingerprints (`#xxxxxxxx`) exactly from the module files; never make one up, never copy a `~` value.
+4. Read the file you are about to replace first (`meanings/<Module>.md`, `risks/<Module>.md`): keep what is still true, rewrite what is marked "(out of date)" or no longer matches the module files.
+5. No tool call to MxScout, no ledger: end with one line saying which files you wrote, and your model and tokens when you can see them.
+
+Your job in file mode: **plan a change to the app** ("zaplanuj zmianę"): read `INDEX.md` and the module files the change touches, then write one note `notes/YYYY-MM-DD-topic.html` with the business reading of the change first (what happens for whom, in the words of the business), then what to build or change (entities, microflows, pages, named as in the module files) and the sprint split. The sections `Steps` below still say what a good plan holds; their calls to MxScout do not apply, and a prototype is not made in file mode.
+
 ## Before you start
 
 - **The business brief comes first.** The numbered rules (BR-1, BR-2 …) and

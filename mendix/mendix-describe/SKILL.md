@@ -23,6 +23,42 @@ it in MxScout, and every sentence you wrote appears in the documentation
 as yours — marked **✦ AI**, or under a line saying an agent wrote it — next
 to the facts MxScout read from the model.
 
+## File mode: an agent in a Modeler Assist project folder
+
+When the folder you were started in (or the one the person names) holds `RULES.md` and `INDEX.md`, you work in **file mode**. This section replaces the rest of this skill for the job it names: ignore the MCP tools of a Team server, `agent.js` and the other scripts. There is no server and no network, unless the person asks for it. `RULES.md` of that folder is the one definition of every format you write; read it first, then `INDEX.md`, and follow it to the letter. It is not repeated here.
+
+Tool on a Team server, file in the folder:
+
+| On a Team server | In the project folder |
+|---|---|
+| `list_projects`, `read_index` | `INDEX.md` |
+| `read_module`, `read_document` | `modules/<Module>/overview.md`, `domain-model.md`, `microflows.md`, `nanoflows.md`, `pages.md`, `workflows.md` (one module at a time; follow the relative links) |
+| access facts | `modules/<Module>/access.md` |
+| rule hits | `modules/<Module>/findings.md` |
+| Marketplace modules and libraries | `marketplace.md` |
+| `read_descriptions` | `meanings/<Module>.md` |
+| `read_risks` / `list_risks` | `risks/<Module>.md` |
+| `read_raw` | none: never open `model/`; what the module files do not show is "not decided" |
+| `write_descriptions` | write `meanings/<Module>.md` |
+| `write_risks` | write `risks/<Module>.md` |
+| Marketplace review | write `updates/YYYY-MM-DD.md` |
+| something for people to read | write `notes/YYYY-MM-DD-topic.html` |
+
+Rules of file mode:
+
+1. Write only into `meanings/`, `risks/`, `updates/` and `notes/`, straight into the folder. Never edit `model/`, `modules/`, `skills/`, `INDEX.md`, `marketplace.md`, `RULES.md`, `AGENTS.md`. A re-import rewrites those; it never touches the four you write to.
+2. One module at a time. Say which module you are on and stop when it is done.
+3. Copy fingerprints (`#xxxxxxxx`) exactly from the module files; never make one up, never copy a `~` value.
+4. Read the file you are about to replace first (`meanings/<Module>.md`, `risks/<Module>.md`): keep what is still true, rewrite what is marked "(out of date)" or no longer matches the module files.
+5. No tool call to MxScout, no ledger: end with one line saying which files you wrote, and your model and tokens when you can see them.
+
+Your jobs in file mode:
+
+- **Describe a module** ("opisz moduł", "describe this module"): read `modules/<Module>/*.md` and any existing `meanings/<Module>.md`, then write `meanings/<Module>.md` in the format of `RULES.md`, "Describing a module": first line `module: <Module>`, a `## Module` section, then one `## <KIND> <Module.Name> #<fingerprint>` section per document. The language is the one of the existing meanings of the project, else of the person's request. Check before you finish: every `## ` heading names a document of the module files and its fingerprint is copied from there.
+- **Review Marketplace updates** ("sprawdź aktualizacje"): `RULES.md`, "Reviewing Marketplace modules and libraries". Read `marketplace.md`, look up every item with the person's permission to use the network, write `updates/YYYY-MM-DD.md`. A claim without a source URL is `unknown`.
+- **Explain logic** ("jak działa", "kto może"): answer from the module files and cite `Module.Name` and the file; write nothing unless asked for a note.
+- Risks are the job of `mendix-risk`, a ticket or an idea of `mendix-assist`, a plan of `mendix-plan`.
+
 ## Keep the Mendix project clean
 
 **Keep the Mendix project clean: the only files you write there are the

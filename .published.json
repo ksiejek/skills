@@ -1,6 +1,6 @@
 {
-  "MxScout/skills/mendix-assist": "5d71ed5a930cc39526c6336fd4b66fa01470a6000c0dc5007db2d71bcd37822e",
-  "MxScout/skills/mendix-describe": "6feb3d43e3704fa25690c2fea14a4528a3d5402ba087ee7aeec85ba8f9af0146",
+  "MxScout/skills/mendix-assist": "cc50ea152803aec7de18e21d85b7144da4dd0fea033d239fa88c3e7c5c509e6f",
+  "MxScout/skills/mendix-describe": "09764dde9284afd78b8e99e6a3515d8cb6e1683425920cc5f3f41e889cb59fb2",
   "MxScout/skills/mendix-brief": "0c8a1c11676b78eb3ad9311e447e744045285f122579a542941a85cb0088bc2b",
   "MxScout/skills/mendix-change-proposal": "e438355c8e0ab3075844099b5085b7a4123076c8db833b77a6279063809bedea",
   "MxScout/skills/mendix-testcases": "7ce2e3ed5354c51d8b5549b0f354f275ff58b87fe7cbd9041227f49eac78803a",
@@ -13,10 +13,10 @@
   "Tandem/skills/lean-context": "33bbcf3e539e67742eca57bd020a7f159c055c778da0daa8146047cc262473fc",
   "Tandem/skills/instrukcja-testow": "1d24b35ad831450e8877bbca4127fc1dd70d10566db3b7f3fa7ea71c5832ff0f",
   "Tandem/skills/dokumentacja": "733eb086ab680d87a36d15584d48b18039796afa9335c76b9fa75c3d94949b52",
-  "MxScout/skills/mendix-plan": "02bbbd3179311f260e675207779d29f37404b004b5c8ef5fcdfa11047092d082",
+  "MxScout/skills/mendix-plan": "ca1b230f5c9d41b76fc8d554b61205848974a15de7878615fea544375c0cc0cb",
   "MxScout/skills/mendix-nightly": "85bbc9b3cf6c4d92f1e4efe78561f6889bfe9d09546c43f799bc14827b347449",
   "MxScout/skills/mendix-comments": "689510285cd10072a8469115eb653d3ae8f75b0e52e0f3d0d3e629ff7c576b0f",
-  "MxScout/skills/mendix-risk": "ecdd46a5aabd4af3951088ae5c2215fd49a954e64cef07b1c8990ca6374dddff",
+  "MxScout/skills/mendix-risk": "26f029bcfa493bf4dfcee202c1ab1a602f0392bdafb7ae07cc60823fee47167b",
   "MxScout/skills/mendix-compare": "07dcffe77072298bc98989207582c1e3f7699bf151b29359e3d5e570cd91785a",
   "MxScout/skills/mendix-regression": "aa3da7f74d375fdb722f706777cb02391d17c3a86372e3fc241f3a25572ddf77"
 }

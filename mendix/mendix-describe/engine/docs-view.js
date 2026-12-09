@@ -1686,6 +1686,10 @@
           [_('Scheduled events'), k.scheduled, k.scheduled ? _('{0} on', [k.scheduledOn]) : null, { view: 'quality', sub: 'sched' }],
           [_('Published services'), k.services, kinds.join(' · ') || null, { view: 'arch', sec: 'runtime' }],
           risks.length ? [_('Findings'), risks.length, TRI.split(TRI.tally(data.ai)) + ' · ' + levelCount('P1') + ' P1', { view: 'risks' }, 'p1'] : null,
+          // The meanings dropped into the project folder (standard edition): how many describe a document, how many are out of date or name one the model no longer has.
+          data.meanings ? [_('Meanings'), _('{0} described', [data.meanings.described]), _('{0} out of date · {1} orphaned', [data.meanings.stale, data.meanings.orphan]), null, data.meanings.stale || data.meanings.orphan ? 'p2' : null] : null,
+          // The risk reviews dropped into risks/ (standard edition): how many risks, how many P1, how many out of date since the model changed.
+          data.riskFiles ? [_('Risk reviews'), _('{0} risks', [data.riskFiles.total]), _('{0} P1 · {1} out of date', [data.riskFiles.P1, data.riskFiles.stale]), null, data.riskFiles.P1 ? 'p1' : data.riskFiles.stale ? 'p2' : null] : null,
           assist ? [_('Assist'), _('{0} open', [assistOpen()]), null, { view: 'assist' }] : null
         ].filter(Boolean);
         var hero = h('header', { class: 'dx-ov-hero', 'data-sec': 'about' }, [
@@ -2947,6 +2951,7 @@
             e.gen ? h('p', { class: 'dx-dm-gen' }, ['Specialises ', data.entities[e.gen]
               ? ln({ view: 'domain', entity: e.gen, dmodule: modOf(e.gen) }, { class: 'mono' }, [e.gen])
               : h('span', { class: 'mono', text: e.gen }), ' — it inherits its attributes and associations.']) : null,
+            e.desc && e.descStale ? h('span', { class: 'dx-stale', title: _('The {0} changed after it was written.', ['entity']), text: _('Out of date') }) : null,
             e.desc && !(e.plan && e.plan.state === 'new') ? h('p', { class: 'dx-dm-d', text: e.desc }) : null,
             e.desc && !(e.plan && e.plan.state === 'new') ? trustMark('entity', mod + '.' + sel) : null,
             e.desc && !(e.plan && e.plan.state === 'new') ? h('span', { class: 'dx-prov', text: 'Description written by an agent from the model.' }) : null, e.plan ? window.MxPlanLayer.entityNote(h, e.plan, MARKS) : e.planBuilt && window.MxPlanLayer ? window.MxPlanLayer.builtNote(h, e.planBuilt) : null, // the guide's note, and that it is proposed; or, built, the proposal to compare
