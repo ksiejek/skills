@@ -1154,7 +1154,13 @@
           return;
         }
         var subj = r.kind === 'write-unused' ? [r.kind, r.entity, (r.fields || [])[0]].join(' ') : [r.kind, r.userRole, r.entity, r.moduleRole].filter(Boolean).join(' ');
-        if (r.kind === 'write-unused') { add('accounts', subj, 'lead', null, 'access', r.title + ': ' + r.entity + '.' + (r.fields || [])[0], r.text, r.fix, [r.entity].concat(r.userRoles || []), null, r); return; }
+        if (r.kind === 'write-unused') {
+          // MXS-391: the client's commits to Administration.Account were refused in a live test (every one of 6) — a
+          // lead to look at in the running application, ranked last, never more than P3.
+          var acct = r.entity === 'Administration.Account' ? Object.assign({}, r, { rank: 3, facts: ['Client commits to Administration.Account were refused in a live test; check at runtime. If it holds, it is at most P3.'] }) : r;
+          add('accounts', subj, 'lead', null, 'access', r.title + ': ' + r.entity + '.' + (r.fields || [])[0], r.text, r.fix, [r.entity].concat(r.userRoles || []), null, acct);
+          return;
+        }
         add('accounts', subj, r.register, r.priority, 'access',
           (r.title || 'User accounts') + (r.userRole ? ' — ' + r.userRole : '') + (r.entity ? ' (' + r.entity + ')' : ''), r.text, r.fix, [r.entity], null, r);
       });
@@ -1180,6 +1186,7 @@
         b.scenario = sure.length ? sure[0].scenario || null : null;
         b.impact = sure.length ? sure[0].impact || null : null;
         b.doubts = sure.length ? [] : uniq([].concat.apply([], b.list.map(function (f) { return f.doubts || []; })));
+        b.facts = uniq([].concat.apply([], b.list.map(function (f) { return f.facts || []; }))); // MXS-391
         var detail = weighed(b.list.map(function (f) { return f.text; }).join('\n'), b);
         // Rules 6 (C2): a lead, always — what the flow does decides, and the skill reads it.
         if (b.kind === 'page-hides') {
@@ -1199,7 +1206,7 @@
       // that stores or sends something (guards.js roleWider). guard-same-entity is switched off (C4).
       g.notes.filter(function (n) { return n.kind === 'role-wider'; }).forEach(function (n) {
         add('guard-role-wider', n.flow, 'lead', null, 'access', n.flow + ' may be called by ' + list(quoted(n.roles)) + ', which no page offers it to', n.text,
-          'Take the module roles ' + list(quoted(n.roles)) + ' carry off Allowed roles of ' + n.flow + ', or offer the flow to them on a page.', [n.flow], null, { facts: [n.text], rank: 2 });
+          'Take the module roles ' + list(quoted(n.roles)) + ' carry off Allowed roles of ' + n.flow + ', or offer the flow to them on a page.', [n.flow], null, { facts: [n.text].concat(n.facts || []), rank: 2 });
       });
 
       // Past the role's own rules: one risk per flow, entity and kind of step (rules 5). This is the way to
@@ -1235,21 +1242,25 @@
         'scope-set': function (f) { return f.flow + ' sets ' + list(f.associations) + ', which keeps rows to the user, without looking at the caller'; },
         'account-param': function (f) { return f.flow + (f.credential ? ' makes a credential for an account the client names' : ' changes an account the client names, or makes objects for it'); },
         'auth-loose': function (f) { return f.flow + ' matches a credential loosely'; },
-        'sub-callable': function (f) { return f.flow + ' is a sub-microflow the client may call, and it ' + (f.sends ? 'sends' : 'stores'); }
+        'sub-callable': function (f) { return f.flow + (f.entry ? ' is a sub-microflow the client may call' : ' has allowed roles, nothing in the client calls it, and strict mode is off') + ', and it ' + (f.sends ? 'sends' : 'stores'); }
       };
       var FIX = {
         'scope-set': function (f) { return 'In ' + f.flow + ', check before the change that the caller may put that object into that scope (compare with $currentUser), or set Apply entity access to Yes and give the association write only where it belongs.'; },
         'account-param': function (f) { return 'In ' + f.flow + ', compare the account with $currentUser before the step (or check the caller administers it), or take the role off Allowed roles.'; },
         'auth-loose': function (f) { return 'Compare the credential exactly (=), on the whole header or field that carries it, and refuse an empty one.'; },
-        'sub-callable': function (f) { return 'Take every role off Allowed roles of ' + f.flow + ': a microflow only other microflows call needs none.'; }
+        'sub-callable': function (f) {
+          return f.entry ? 'In ' + f.flow + ', compare what it is handed with $currentUser before it ' + (f.sends ? 'sends' : 'stores') + ', or let the client call a microflow that checks the caller and take the roles off Allowed roles of ' + f.flow + '.'
+            : 'Take every role off Allowed roles of ' + f.flow + ' (only the server calls it, and it needs none), or switch strict mode on; if the client is meant to call it, compare what it is handed with $currentUser before it ' + (f.sends ? 'sends' : 'stores') + '.';
+        }
       };
       g.findings.filter(function (f) { return NEW[f.kind]; }).forEach(function (f) {
         add(NEW[f.kind], f.flow, 'lead', null, 'access', TITLE[f.kind](f), f.text, FIX[f.kind](f), [f.flow].concat(f.entities || []).concat(f.service ? [f.service] : []), null, f);
       });
 
-      // MXS-305: allowed roles on microflows nothing in the client calls — cleanup, one entry per module with the
-      // flows as places; never a risk, never counted. Flows guard-sub-callable or guard-role-wider names are left out
-      // (guards.js rolesUnused).
+      // MXS-305: allowed roles on microflows nothing in the client calls — one entry per module with the flows as
+      // places. Flows guard-sub-callable or guard-role-wider names are left out (guards.js rolesUnused). MXS-391: only
+      // with strict mode on (with it off the console calls them by name, and guards.js makes them guard-sub-callable
+      // leads), and a counted P3 finding: leftover logic with roles that becomes a hole once a page or nanoflow calls it.
       var unused = {}, mods = [];
       g.notes.filter(function (n) { return n.kind === 'roles-unused'; }).forEach(function (n) {
         if (!unused[n.module]) { unused[n.module] = []; mods.push(n.module); }
@@ -1257,10 +1268,10 @@
       });
       mods.forEach(function (m) {
         var ns = unused[m], flows = ns.map(function (n) { return n.flow; });
-        add('flow-roles-unused', m, 'cleanup', null, 'access',
+        add('flow-roles-unused', m, 'finding', 'P3', 'access',
           ns.length + ' microflow' + (ns.length > 1 ? 's' : '') + ' in ' + m + ' ' + (ns.length > 1 ? 'have' : 'has') + ' allowed roles, and nothing in the client calls ' + (ns.length > 1 ? 'them' : 'it'),
           ns.map(function (n) { return n.text; }).join('\n') + (ns[0].doubts && ns[0].doubts.length ? '\n' + ns[0].doubts[0] : ''),
-          'Take every role off Allowed roles of ' + (ns.length > 1 ? 'these microflows' : flows[0]) + ': a microflow only the server runs needs none — unless a deep link or Java code calls it by name.', flows);
+          'Remove ' + (ns.length > 1 ? 'these microflows' : flows[0]) + ' if nothing needs ' + (ns.length > 1 ? 'them' : 'it') + ', or take every role off Allowed roles: a microflow only the server runs needs none — unless a deep link or Java code calls it by name.', flows);
       });
 
       // MXS-305: a user role a REST or OData service lets in by password that also opens pages — a P2 finding (Karol,
@@ -1629,6 +1640,7 @@
       } else if (check === 'flow-roles-unused') {
         if (!model.meta || !model.meta.knowsCallSites) why = 'this model was read before MxScout looked at what calls each flow';
         else if (!roles) why = 'this model carries no user roles';
+        else if (!(model.security && model.security.strictMode === true)) why = 'strict mode is off, so the browser calls these flows by name: the ones that store or send are guard-sub-callable leads';
       } else if (/^guard-/.test(check)) {
         if (!anyGraph) why = 'this model carries no microflow drawings';
         else if (byId[id] && !drawn(byId[id])) why = byId[id].qualifiedName + ' has no drawing in this model';

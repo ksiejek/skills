@@ -60,7 +60,7 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 | `guard-auth-loose` | An authentication microflow that matches a secret loosely | — | LCNC-SEC-01 | — |
 | `guard-sub-callable` | A sub-microflow the client can call, that stores or sends | — | LCNC-SEC-02 | — |
 | `access-text-open` | A text or file store read in full | — | LCNC-SEC-03 | — |
-| `flow-roles-unused` | Allowed roles on microflows nothing in the client calls | — | LCNC-SEC-02 | — |
+| `flow-roles-unused` | Allowed roles on microflows nothing in the client calls | P3 | LCNC-SEC-02 | — |
 | `service-role-pages` | A role that calls a service by password and opens pages | P2 | LCNC-SEC-04 | — |
 | `wf-task-broad` | A workflow user task targeted to every user or the guest role | P1, P2 | LCNC-SEC-02 | — |
 | `wf-task-page-open` | A task page that opens for roles the user task does not target | P2, P1, P3 | LCNC-SEC-02 | — |
@@ -179,7 +179,7 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 
 *finding or worth knowing or lead (not a risk: for the risk skill) · P1 or P2 or P3 · access · LCNC-SEC-01 · no Mendix code · risk id `mx-accounts-<kind>-<user role>-<entity>`*
 
-**What is wrong.** A user role changes other people's accounts, hands out user roles without User management, changes other people's names or e-mail, or reads other people's personal fields.
+**What is wrong.** A user role changes other people's accounts, hands out user roles without User management, changes other people's names or e-mail, or reads other people's personal fields. Write on Administration.Account that no flow or page uses stays a lead with the note that client commits to it were refused in a live test and need checking at runtime, at most P3.
 
 **Build it this way.** Account data (System.User and its specializations, such as Administration.Account: name, e-mail, password, active, blocked, user roles) is changed only through User management in App Security, or by a role whose access rule keeps it to its own account with an XPath to [%CurrentUser%]; other people's personal fields are readable only by the roles that need them.
 
@@ -191,7 +191,7 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-guard-page-hides-<microflow>`*
 
-**What is wrong.** A page hides or disables a button by a condition (the object's state, its owner), and the microflow behind the button does not check that condition: anyone allowed to run the microflow can call it directly. MxScout ranks it P1 only when the model proves the scenario: the condition is a state the role cannot set itself (an enumeration or a boolean, read-only for the role or changed only behind a check of its own value) or an owner it can read past, and a stored step is unchecked with nothing in front of it that MxScout cannot read — a rule, a Java action, a before-commit microflow that may refuse it. Every way in to the same operation is weighed together: when the same role is offered the microflow on another page, or the very change on a form, without the condition, it is to verify. Otherwise it is to verify (P2), with what to look at: a page's condition is a hint, not proof.
+**What is wrong.** A page hides or disables a button by a condition (the object's state, its owner), and the microflow behind the button does not check that condition: anyone allowed to run the microflow can call it directly. MxScout ranks it P1 only when the model proves the scenario: the condition is a state the role cannot set itself (an enumeration or a boolean, read-only for the role or changed only behind a check of its own value) or an owner it can read past, and a stored step is unchecked with nothing in front of it that MxScout cannot read — a rule, a Java action, a before-commit microflow that may refuse it. Every way in to the same operation is weighed together: when the same role is offered the microflow on another page, or the very change on a form, without the condition, it is to verify. Otherwise it is to verify (P2), with what to look at: a page's condition is a hint, not proof. No lead when, before it stores, a decision compares the object's owner with the current user and its failing branch ends without storing; a fill-in validation does not count, and a comparison with the caller's team stays a lead with that fact. The page calls the flow, so strict mode does not change it.
 
 **Build it this way.** Every microflow a role may call checks, with a decision at its start, the same condition its page uses to hide, disable or make read-only the button that runs it; what a page shows is convenience, the microflow and the access rules are the security.
 
@@ -347,7 +347,7 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-guard-escalation-<microflow>-<entity>-<step>-<why>`*
 
-**What is wrong.** A microflow with Apply entity access off, which a role that does not administer the application may call, changes, creates or deletes a persistable entity either BEYOND that role’s own rules (it holds no such right at all: write none, no delete, a member outside Read, Write) or PAST the XPath that keeps its rules to its own rows — and no decision on the way to the step compares the object with the signed-in user. The flow then does for the caller what no rule of its own allows, on anybody’s object, whatever any page shows or hides. P1 when the step deletes, or when what it writes is a credential or an account; P2 otherwise. To verify when something MxScout cannot read stands in front of the step — a rule, a Java action, a flow deeper than it follows — or when no page, snippet or nanoflow offers the flow at all. Apply entity access off is NOT a risk on its own: most Mendix developers switch it off on purpose, and a step every calling role may take anyway is reported as nothing.
+**What is wrong.** A microflow with Apply entity access off, which a role that does not administer the application may call, changes, creates or deletes a persistable entity either BEYOND that role’s own rules (it holds no such right at all: write none, no delete, a member outside Read, Write) or PAST the XPath that keeps its rules to its own rows — and no decision on the way to the step compares the object with the signed-in user. The flow then does for the caller what no rule of its own allows, on anybody’s object, whatever any page shows or hides. It is read only for a flow a page, snippet or nanoflow offers, so strict mode does not change it. P1 when the step deletes, or when what it writes is a credential or an account; P2 otherwise. To verify when something MxScout cannot read stands in front of the step — a rule, a Java action, a flow deeper than it follows — or when no page, snippet or nanoflow offers the flow at all. Apply entity access off is NOT a risk on its own: most Mendix developers switch it off on purpose, and a step every calling role may take anyway is reported as nothing. Past the XPath it is a lead only when the protected object is not itself handed in under a read XPath that excludes other people’s rows, that is when the flow takes readable handles and fetches the protected rows itself; beyond the rules it stays as it is.
 
 **Build it this way.** A microflow with Apply entity access off carries the check the access rule would have made: before it changes, creates or deletes an object it was handed, a decision compares that object with $currentUser, or the object is fetched with the role’s own XPath instead of taken from the caller. Where the role should hold the right outright, give it the right and switch Apply entity access on, so the access rule is the one place that decides.
 
@@ -563,7 +563,7 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-guard-scope-set-<microflow>`*
 
-**What is wrong.** A microflow a non-administrator may call, with Apply entity access off, changes or creates an object and sets an association that access rules keep rows to the user by — and nothing in it names the current user or session. A lead: whether every caller may put that object into that scope is the risk skill’s to prove.
+**What is wrong.** A microflow a non-administrator may call, with Apply entity access off, changes or creates an object and sets an association that access rules keep rows to the user by — and nothing in it names the current user or session. A lead: whether every caller may put that object into that scope is the risk skill’s to prove. With strict mode on it is a lead only when a page, nanoflow or published URL calls it from the client; with strict mode off the browser may call it by name, so it is a lead without one too. Either way every object it is handed must be readable to the calling role without an XPath that keeps it to the role’s own or linked rows (an account, or an entity it reads with no XPath, does not stop it; a role with no read rule on that entity does).
 
 **Build it this way.** A microflow that sets a scope association compares what it is handed with $currentUser (or checks the caller administers it) before it sets it, or applies entity access.
 
@@ -587,7 +587,7 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-01 · no Mendix code · risk id `mx-guard-account-param-<microflow>`*
 
-**What is wrong.** A microflow a non-administrator may call, with Apply entity access off, takes an account (an entity built on System.User) as a parameter and changes it, deletes it, or creates a stored object linked to it — with no decision comparing it with the current user. Marked "credential" when what it creates holds a secret. A lead.
+**What is wrong.** A microflow a non-administrator may call, with Apply entity access off, takes an account (an entity built on System.User) as a parameter and changes it, deletes it, or creates a stored object linked to it — with no decision comparing it with the current user. Marked "credential" when what it creates holds a secret. A lead. With strict mode on it is a lead only when a page, nanoflow or published URL calls it from the client; with strict mode off the browser may call it by name, so it is a lead without one too. Either way every object it is handed must be readable to the calling role without an XPath that keeps it to the role’s own or linked rows (an account, or an entity it reads with no XPath, does not stop it; a role with no read rule on that entity does).
 
 **Build it this way.** A microflow handed an account compares it with $currentUser before it changes it or makes anything for it, unless only a role that administers accounts may call it.
 
@@ -635,11 +635,11 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-guard-sub-callable-<microflow>`*
 
-**What is wrong.** A microflow that only other microflows call, yet a non-administrator may call from the client, commits, deletes or calls out, takes parameters and names no current user: from the browser’s console it runs with whatever arguments the caller gives. A lead.
+**What is wrong.** A microflow other microflows call, which a page, nanoflow or published URL also calls from the client, commits, deletes or calls out, takes parameters and names no current user: from the browser’s console it runs with whatever arguments the caller gives. With strict mode on it is a lead only when other microflows call it and a page, nanoflow or published URL calls it as well (without that its allowed roles are flow-roles-unused); with strict mode off the browser may call any microflow its roles allow by name, so it is a lead also when only microflows call it or nothing does.
 
-**Build it this way.** A microflow only other microflows call has no allowed roles.
+**Build it this way.** A microflow the client can call compares what it is handed with $currentUser before it stores or sends; a microflow only other microflows call has no allowed roles, or the app runs with strict mode on.
 
-**Fix an existing model.** Take every role off Allowed roles of the sub-microflow.
+**Fix an existing model.** Compare what it is handed with $currentUser before it stores or sends, or let the client call a microflow that checks the caller and take every role off Allowed roles of this one.
 
 **Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · [Implementing Best Practices for App Security](https://docs.mendix.com/howto/security/best-practices-security/) · MxScout `public/guards.js`
 
@@ -657,13 +657,13 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 
 ### `flow-roles-unused` — Allowed roles on microflows nothing in the client calls
 
-*cleanup list (not a risk) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-flow-roles-unused-<module>`*
+*finding · P3 · access · LCNC-SEC-02 · no Mendix code · risk id `mx-flow-roles-unused-<module>`*
 
-**What is wrong.** A microflow outside the Marketplace modules has allowed roles a non-administrator holds, and no page, snippet, nanoflow, menu, navigation, published REST or OData operation, service authentication or URL of its own calls it: only other microflows, a scheduled event or After startup do, or nothing does. The roles only let the browser’s console call it. Cleanup, one entry per module with the microflows as places, never counted as a risk; a microflow guard-sub-callable or guard-role-wider already names is left out.
+**What is wrong.** A microflow outside the Marketplace modules has allowed roles a non-administrator holds, and no page, snippet, nanoflow, menu, navigation, published REST or OData operation, service authentication or URL of its own calls it: only other microflows, a scheduled event or After startup do, or nothing does. Only with strict mode on: the browser cannot start it, but it is leftover logic with roles that becomes a hole as soon as a page or nanoflow calls it. One counted P3 finding per module with the microflows as places; a microflow guard-sub-callable or guard-role-wider already names is left out. With strict mode off there is no such finding: the browser calls these flows by name, and the ones that store or send are guard-sub-callable leads.
 
 **Build it this way.** Allowed roles only on the microflows the client triggers — a page, a nanoflow, a menu or a published operation; a sub-microflow, a scheduled event’s microflow and an After startup microflow have none.
 
-**Fix an existing model.** Take every role off Allowed roles of these microflows, after checking that no deep link or Java code calls one by name.
+**Fix an existing model.** Remove these microflows if nothing needs them, or take every role off their Allowed roles, after checking that no deep link or Java code calls one by name.
 
 **Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · [Module Security](https://docs.mendix.com/refguide/module-security/) · [Scheduled Events](https://docs.mendix.com/refguide/scheduled-events/) · [Security Findings FAQ](https://docs.mendix.com/support/security-findings-faq/) · [Published REST Operation](https://docs.mendix.com/refguide/published-rest-operation/) · MxScout `public/guards.js` — MxScout’s own rule, derived from the mechanism: the documentation explains that allowed roles decide who may call a microflow from the client and that the server runs a sub-microflow, a scheduled event and After startup whatever its roles, but it does not word this as a recommendation.
 

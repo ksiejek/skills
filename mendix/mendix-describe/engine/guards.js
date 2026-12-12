@@ -827,7 +827,7 @@
     // not reach and a setting it switches itself. Without it, a role's write right on the attribute is a doubt.
     var stateUse = opts.stateUse !== undefined ? opts.stateUse
       : window.MxEditScope && window.MxEditScope.stateUse ? window.MxEditScope.stateUse(model, { legacyNames: legacyNames }) : null;
-    var ctx = { model: model, stateUse: stateUse, admins: adminRoles(model), market: {} };
+    var ctx = { model: model, stateUse: stateUse, admins: adminRoles(model), market: {}, triggers: triggers };
     (model.modules || []).forEach(function (m) { if (m && m.fromAppStore) ctx.market[m.name] = true; });
 
     function judge(flow, kind) {
@@ -887,6 +887,12 @@
     serviceRolePages(ix, model, out.notes, ctx);
     var said = {};
     out.findings = out.findings.filter(function (f) { if (said[f.text]) return false; said[f.text] = true; return true; });
+    // MXS-391: every guard lead says how the browser reaches the flow and whether each role can hand it its objects.
+    var GUARD = { 'page-hides': 1, 'bypass-xpath': 1, 'escalation-write': 1, 'scope-set': 1, 'account-param': 1, 'auth-loose': 1, 'sub-callable': 1, 'role-wider': 1 };
+    out.findings.concat(out.notes).forEach(function (f) {
+      if (!f || !GUARD[f.kind] || !f.flow) return;
+      f.facts = accessFacts(ix, model, f.flow, f.roles || plainCallers(ix, ix.micro[f.flow] || ix.nano[f.flow] || {}, ctx), ctx).concat(f.facts || []);
+    });
     var order = { P1: 0, P2: 1, P3: 2 };
     out.findings.sort(function (a, b) { return order[a.priority] - order[b.priority] || a.kind.localeCompare(b.kind) || a.flow.localeCompare(b.flow); });
     return out;
@@ -1191,6 +1197,55 @@
     return !readsMore(probe, rules, reads, members);
   }
 
+  // MXS-391: does the flow check the CALLER before it stores? A decision of its own drawing that compares the object it
+  // was handed (its owner, status or anything reached from it) with the signed-in user — $currentUser, or an account
+  // fetched by it — standing on every path to every step that stores, with a branch that stores nothing. That is a
+  // check of who calls, not of what the page shows, and hiding the button protects nothing on top of it (Karol,
+  // 2026-12-12: six of six page-hides leads refuted in a live attack had one). A decision that only tests that fields
+  // are filled names no user: validation, not protection. A decision that compares the object with the caller's TEAM
+  // (a value fetched from the account by association, or an XPath narrowed to the user) protects only the objects of
+  // the teams the caller is not in: it stays a lead, with that fact. → { owner: decision text } | { team: text } | null
+  // The signed-in user itself on one side of = or != (not a path from it, which is its team or another link).
+  var CMP_USER = /!?=\s*'?(?:\[%CurrentUser%\]|\$currentUser)(?![\w\/])|(?:\[%CurrentUser%\]|\$currentUser)(?![\w\/])'?\s*!?=/i;
+  function callerCheck(ix, r) {
+    var flow = ix.micro[r.qualifiedName];
+    if (!flow) return null;
+    var seed = {};
+    (r.params || []).forEach(function (p) { seed[p.name] = { from: p.name, entity: p.entity }; });
+    var T = trace(ix, flow, seed);
+    if (!T.G) return null;
+    var D = decisionsOf(T.G);
+    var teamVars = {};
+    T.G.nodes.forEach(function (n) {
+      var P = n.props || {};
+      if (n.kind === 'activity' && n.action === 'RetrieveAction' && P.out && P.source === 'By association' && (T.userVars[P.from] || USER.test(String(P.from || '')))) teamVars[P.out] = true;
+    });
+    var storing = T.G.nodes.filter(function (n) {
+      if (n.disabled || n.kind !== 'activity' || !D.reachable[n.id]) return false;
+      var P = n.props || {};
+      if (n.action === 'CommitAction' || n.action === 'DeleteAction') return true;
+      if ((n.action === 'ChangeAction' || n.action === 'CreateChangeAction') && P.commit && P.commit !== 'No') return true;
+      return n.action === 'MicroflowCallAction' && P.target && storesDeep(ix, P.target);
+    }).map(function (n) { return n.id; });
+    if (!storing.length) return null;
+    var out = null;
+    D.list.forEach(function (d) {
+      if (d.node.disabled || d.node.rule) return;
+      var text = String(d.node.expression || '');
+      if (!text || tautology(text)) return;
+      var refs = refsIn(text);
+      if (!refs.some(function (x) { return T.tracked[x.v]; })) return;
+      var owner = CMP_USER.test(text) || refs.some(function (x) { return T.userVars[x.v] && !x.path.length; });
+      var team = !owner && (USER.test(text) || refs.some(function (x) { return teamVars[x.v] || T.checkVars[x.v] || T.userVars[x.v]; }));
+      if (!owner && !team) return;
+      if (storing.some(function (id) { return d.without[id]; })) return;
+      if (!d.branches.some(function (b) { return !storing.some(function (id) { return b[id]; }); })) return;
+      if (owner) out = { owner: oneLine(text) };
+      else if (!out) out = { team: oneLine(text) };
+    });
+    return out;
+  }
+
   function pageHides(ix, r, findings, ctx) {
     var seen = {}, mine = [];
     var callers = roleObjects(ix, r.callers), flips = flipped(r);
@@ -1199,6 +1254,8 @@
     var admins = (ctx && ctx.admins) || {};
     if (!callers.some(function (c) { return !admins[c.name]; })) { r.open = []; return; }
     if (!storesDeep(ix, r.qualifiedName)) { r.open = []; return; }
+    var cc = callerCheck(ix, r);
+    if (cc && cc.owner) { r.open = []; return; }
     var decided = decidedAttrs(ix, r.qualifiedName);
     var plain = callers.filter(function (c) { return !admins[c.name]; });
     // A handler that only commits what the client typed — an on-change or a validation flow that sets no value
@@ -1302,7 +1359,10 @@
       findings.push(f);
       mine.push(f);
     });
-    mine.forEach(function (f) { assess(ix, r, f, ctx || {}); });
+    mine.forEach(function (f) {
+      assess(ix, r, f, ctx || {});
+      if (cc && cc.team) f.facts = ['Before it stores, ' + r.qualifiedName + ' compares the object with the caller’s team (' + cc.team + '): that protects the objects of teams the caller is not in, not those of its own team.'];
+    });
   }
   function pageHidesText(f, r) {
     var what = f.steps.length > 4 ? f.steps.slice(0, 4).concat([(f.steps.length - 4) + ' more step' + (f.steps.length - 4 === 1 ? '' : 's')]) : f.steps;
@@ -1457,6 +1517,11 @@
         var own = function (x) { return !!x.xpathConstraint && (restricts ? restricts(x.xpathConstraint) : USER.test(x.xpathConstraint)); };
         var ownerScoped = rules.length > 0 && rules.every(own);
         if (!beyond && !ownerScoped) return;
+        // MXS-391, past-xpath: the role's read XPath keeps it to its own or linked rows, so the protected object it hands
+        // over is one of its own (the runtime refuses any other: 21 of 21 such leads were blocked in a live test). Kept
+        // where the flow fetches the protected rows itself from handles the role can read — an account, a team.
+        if (!beyond && handed && reads.every(own)) return;
+        if (!beyond && !paramsOpen(ix, ix.micro[r.qualifiedName], role)) return;
         if (handed) {
           // beyond-rules: when every rule that lets the role read the entity keeps it to its own rows, the only object
           // it can hand over is its own — the flow is how the application lets it do the rest (C1.3).
@@ -1702,6 +1767,76 @@
   // The user roles that may call a flow and do not administer the application.
   function plainCallers(ix, f, ctx) { var admins = (ctx && ctx.admins) || {}; return callersOf(ix, f).filter(function (u) { return !admins[u.name]; }).map(function (u) { return u.name; }); }
   function inMarket(ctx, qn) { var m = String(qn || '').split('.')[0]; return !!(ctx && ctx.market && ctx.market[m] && m !== 'Administration'); }
+
+  // ---------- what a live attack needs (MXS-391) ----------
+  // Live tests on a large Mendix 11 application through the client API: a call whose object parameter the calling role
+  // cannot read is refused, or the flow gets an empty object; every real lead had only readable object parameters, or
+  // a readable handle (an account, a team) the flow fetched from. Whether a flow no page, nanoflow or menu calls can be
+  // reached depends on strict mode (React client only): with it off, an ordinary user called such a microflow by name
+  // from the console (mx.data.action) and it ran; with it on, the client API's own data calls are switched off.
+  // The client entry reuses what MXS-305 reads (calledBy minus SERVER_CALLERS, an own URL), plus the page triggers.
+  // Strict mode as the project records it (App Security, read by mpr.js): true, false, or null when not recorded.
+  function strictOn(model) { return !!(model && model.security && model.security.strictMode === true); }
+  function strictFact(model) {
+    var s = model && model.security ? model.security.strictMode : null;
+    return s === true ? 'Strict mode: on — the browser calls only what a page, nanoflow, menu or published operation calls.'
+      : s === false ? 'Strict mode: off — the browser may call any microflow the role allows by name, whether or not a page calls it.'
+        : 'Strict mode: not recorded in this model — judged as off.';
+  }
+  // → { known: false } on a model read before call sites were read and with no trigger; else { known, list }.
+  function clientEntry(model, f, ctx) {
+    var list = [];
+    ((ctx && ctx.triggers && f && ctx.triggers[f.qualifiedName]) || []).forEach(function (t) { if (t && t.page) list.push((t.pageKind || 'page') + ' ' + t.page); });
+    var knows = !!(model.meta && model.meta.knowsCallSites);
+    if (f && knows) {
+      (f.calledBy || []).forEach(function (c) { if (!c || !SERVER_CALLERS[c.kind]) list.push(c ? c.kind + ' ' + c.name : 'a caller MxScout does not know'); });
+      if (f.url) list.push('its own URL ' + f.url);
+    }
+    return { known: knows || list.length > 0, list: uniq(list) };
+  }
+  // How a role may read each object parameter: 'readable' (an account, an entity it reads without an own-rows XPath,
+  // one MxScout does not judge), 'restricted' (every read rule keeps it to its own or linked rows — rule names the
+  // XPath) or 'none' (no read rule: the flow gets an empty object). → [{ name, entity, state, rule, why }]
+  function paramReads(ix, f, role) {
+    var R = window.MxAccounts && window.MxAccounts.restrictsToUser, G = window.MxAccessUse && window.MxAccessUse.grantsRead;
+    var own = function (x) { return !!x && (R ? R(x) : USER.test(x)); };
+    return ((f && f.parameters) || []).filter(function (p) { return p && p.entityQualifiedName; }).map(function (p) {
+      var e = p.entityQualifiedName, o = { name: p.name, entity: e, state: 'readable', rule: null, why: null };
+      if (isA(ix, e, 'System.User')) { o.why = 'an account'; return o; }
+      if (!ix.entity[e]) { o.why = 'not in this model'; return o; }
+      if (!stored(ix, e)) { o.why = 'not stored'; return o; }
+      var reads = rulesOf(ix, e, role).filter(function (r) { return G ? G(r) : true; });
+      if (!reads.length) { o.state = 'none'; return o; }
+      var open = reads.filter(function (r) { return !own(r.xpathConstraint); })[0];
+      if (open) { o.rule = open.xpathConstraint ? oneLine(open.xpathConstraint) : null; return o; }
+      o.state = 'restricted'; o.rule = oneLine(reads[0].xpathConstraint);
+      return o;
+    });
+  }
+  // Can the role hand the flow every object parameter it takes?
+  function paramsOpen(ix, f, role) { return paramReads(ix, f, role).every(function (p) { return p.state === 'readable'; }); }
+  // The two facts every guard-* lead carries: the client entry, and how each calling role reads each object parameter.
+  function accessFacts(ix, model, qn, roleNames, ctx) {
+    var f = ix.micro[qn] || ix.nano[qn];
+    if (!f) return [];
+    var ce = clientEntry(model, f, ctx), facts = [strictFact(model)];
+    facts.push(!ce.known ? 'Client entry: not known — this model was read before MxScout looked at what calls each flow.'
+      : ce.list.length ? 'Client entry: ' + andList(ce.list.slice(0, 4).concat(ce.list.length > 4 ? [(ce.list.length - 4) + ' more'] : [])) + '.'
+        : 'Client entry: none — no page, snippet, nanoflow, menu, navigation, published operation or own URL calls it.');
+    var roles = roleObjects(ix, roleNames || []);
+    var params = ((f.parameters) || []).filter(function (p) { return p && p.entityQualifiedName; });
+    if (!params.length) { facts.push('Object parameters: none.'); return facts; }
+    if (!roles.length) { facts.push('Object parameters: ' + andList(params.map(function (p) { return '$' + p.name + ' (' + p.entityQualifiedName + ')'; })) + '; no role besides the administrators may call it.'); return facts; }
+    var reads = roles.map(function (r) { return { role: r.name, list: paramReads(ix, f, r) }; });
+    params.forEach(function (p, i) {
+      var parts = reads.map(function (x) {
+        var o = x.list[i];
+        return '"' + x.role + '" ' + (o.state === 'none' ? 'no read rule' : o.state === 'restricted' ? 'restricted by ' + o.rule : 'readable' + (o.why ? ' (' + o.why + ')' : o.rule ? ' (' + o.rule + ')' : ''));
+      });
+      facts.push('Parameter $' + p.name + ' (' + p.entityQualifiedName + '): ' + parts.slice(0, 6).join('; ') + (parts.length > 6 ? '; ' + (parts.length - 6) + ' more roles' : '') + '.');
+    });
+    return facts;
+  }
   // Does any expression, XPath or value in the flow name the current user or session?
   function namesUser(f) {
     return ((f.graph && f.graph.nodes) || []).some(function (n) {
@@ -1721,6 +1856,12 @@
       if (!f || !f.qualifiedName || f.applyEntityAccess || inMarket(ctx, f.qualifiedName) || !f.graph) return;
       var who = plainCallers(ix, f, ctx);
       if (!who.length || namesUser(f)) return;
+      // MXS-391: with strict mode on, only where the client calls it; with it off the console calls any microflow its
+      // role allows by name (a live test, 2026-12-12). Either way only for the roles that can hand it every object parameter.
+      var ce = clientEntry(model, f, ctx);
+      if (strictOn(model) && ce.known && !ce.list.length) return;
+      who = who.filter(function (n) { return paramsOpen(ix, f, roleObjects(ix, [n])[0]); });
+      if (!who.length) return;
       var hits = [], other = false;
       (f.graph.nodes || []).forEach(function (n) {
         if (n.disabled || !/^(ChangeAction|CreateChangeAction)$/.test(n.action || '')) return;
@@ -1750,6 +1891,11 @@
     (model.microflows || []).forEach(function (f) {
       if (!f || !f.qualifiedName || f.applyEntityAccess || inMarket(ctx, f.qualifiedName) || !f.graph) return;
       var who = plainCallers(ix, f, ctx);
+      // MXS-391: with strict mode on, only where the client calls it; with it off the console calls any microflow its
+      // role allows by name (a live test, 2026-12-12). Either way only for the roles that can hand it every object parameter.
+      var ce = clientEntry(model, f, ctx);
+      if (strictOn(model) && ce.known && !ce.list.length) return;
+      who = who.filter(function (n) { return paramsOpen(ix, f, roleObjects(ix, [n])[0]); });
       if (!who.length) return;
       var ps = (f.parameters || []).filter(function (p) { return p && p.entityQualifiedName && !p.isList && isA(ix, p.entityQualifiedName, 'System.User'); }).map(function (p) { return p.name; });
       if (!ps.length) return;
@@ -1796,28 +1942,40 @@
         text: q + ', the authentication microflow of ' + (svc.name || 'a published service') + ', tests a credential with find, contains or starts-with: a request that carries the secret anywhere inside a longer value passes, and an empty or partial match may too.' });
     });
   }
-  // N10: a sub-microflow — every caller is a microflow — that a non-administrator may still call from the client, that
-  // commits, deletes or calls out, has parameters and names no current user: from the console it runs with any
-  // arguments. A microflow only microflows call needs no allowed roles.
+  // N10: a microflow a non-administrator may call that commits, deletes or calls out, has parameters and names no
+  // current user, and that is not one the client is meant to call — from the console it runs with any arguments.
+  // MXS-391: with strict mode on, only a sub-microflow (a microflow calls it) the client calls as well — one nothing in
+  // the client calls cannot be started from the browser and is flow-roles-unused. With strict mode off (or not recorded)
+  // also a sub-microflow, or one nothing calls, that no page, nanoflow, menu or published operation calls: the console
+  // calls it by name (a live test, 2026-12-12).
   var SENDS = /mail|send|push|sms|notif/i;
   function subCallable(ix, model, findings, ctx) {
+    var strict = strictOn(model);
     (model.microflows || []).forEach(function (f) {
       if (!f || !f.qualifiedName || f.applyEntityAccess || inMarket(ctx, f.qualifiedName) || !f.graph) return;
       var cb = f.calledBy || [];
-      if (!cb.length || !cb.every(function (c) { return c && c.kind === 'microflow'; })) return;
+      var bySub = cb.some(function (c) { return c && c.kind === 'microflow'; });
+      var ce = clientEntry(model, f, ctx);
+      var entry = ce.list.length > 0;
+      if (strict ? !(bySub && entry) : !(bySub || (ce.known && !entry))) return;
       if (!(f.parameters || []).length) return;
       var who = plainCallers(ix, f, ctx);
       if (!who.length || namesUser(f)) return;
-      var nodes = (f.graph.nodes || []).filter(function (n) { return !n.disabled && n.kind === 'activity'; });
-      var writes = nodes.filter(function (n) { var P = n.props || {}; return n.action === 'DeleteAction' || n.action === 'CommitAction' || ((n.action === 'ChangeAction' || n.action === 'CreateChangeAction') && P.commit && P.commit !== 'No'); }).length;
+      var nodes = (f.graph.nodes || []).filter(function (n) { return n && !n.disabled && n.kind === 'activity'; });
+      var writes = nodes.filter(function (n) { return /^(CommitAction|DeleteAction)$/.test(n.action) || ((n.action === 'ChangeAction' || n.action === 'CreateChangeAction') && (n.props || {}).commit && (n.props || {}).commit !== 'No'); }).length;
       var sends = nodes.some(function (n) { return /^(RestCallAction|RestOperationCallAction|CallWebServiceAction|CallExternalAction)$/.test(n.action) || (n.action === 'JavaActionCallAction' && SENDS.test(String((n.props || {}).target || n.ref || ''))); });
       if (!writes && !sends) return;
-      findings.push({ kind: 'sub-callable', priority: 'P2', rank: sends ? 1 : 2, confidence: 'suspected', flow: f.qualifiedName, entity: null, roles: who, sends: sends,
-        evidence: ['Only microflows call ' + f.qualifiedName + ' (' + andList(uniq(cb.map(function (c) { return c.name; })).slice(0, 3)) + '), yet ' + andList(who.map(function (x) { return '"' + x + '"'; })) + ' may call it.',
+      var subs = uniq(cb.filter(function (c) { return c && c.kind === 'microflow'; }).map(function (c) { return c.name; }));
+      var by = entry ? 'microflows call ' + f.qualifiedName + ' (' + andList(subs.slice(0, 3)) + '), and so does the client (' + andList(ce.list.slice(0, 3)) + ')'
+        : (subs.length ? 'only microflows call ' + f.qualifiedName + ' (' + andList(subs.slice(0, 3)) + ')' : 'nothing in the client calls ' + f.qualifiedName) + ', and strict mode is off';
+      var does = (writes ? 'stores' : '') + (writes && sends ? ' and ' : '') + (sends ? 'sends' : '');
+      findings.push({ kind: 'sub-callable', priority: 'P2', rank: sends ? 1 : 2, confidence: 'suspected', flow: f.qualifiedName, entity: null, roles: who, sends: sends, entry: entry,
+        evidence: [by.charAt(0).toUpperCase() + by.slice(1) + '; ' + andList(who.map(function (x) { return '"' + x + '"'; })) + ' may call it.',
           f.qualifiedName + (writes ? ' stores (' + writes + ' step' + (writes > 1 ? 's' : '') + ')' : '') + (writes && sends ? ' and ' : '') + (sends ? ' calls out' : '') + ', takes parameters and names no current user.'],
         doubts: ['Whether any argument a caller could choose reaches somebody else’s data.'],
-        text: andList(who.map(function (x) { return '"' + x + '"'; })) + ' may call ' + f.qualifiedName + ' from the browser, although only microflows call it: it ' + (writes ? 'stores' : '') + (writes && sends ? ' and ' : '') + (sends ? 'sends' : '') +
-          ' with whatever arguments the caller gives, and names no current user. A microflow only other microflows call needs no allowed roles.' });
+        text: andList(who.map(function (x) { return '"' + x + '"'; })) + ' may call ' + f.qualifiedName + ' from the browser — ' +
+          (entry ? andList(ce.list.slice(0, 2)) + ' calls it, and so do other microflows' : 'by name from the console, since strict mode is off, although ' + (subs.length ? 'only microflows call it' : 'nothing in the client calls it')) +
+          ': it ' + does + ' with whatever arguments the caller gives, and names no current user.' });
     });
   }
 
@@ -1830,8 +1988,10 @@
   // published REST, OData or web service, its authentication microflow, a kind we do not know) is a client trigger.
   var SERVER_CALLERS = { microflow: 1, 'scheduled event': 1, 'App Settings': 1, rule: 1, 'domain model': 1, workflow: 1,
     'import mapping': 1, 'export mapping': 1, queue: 1 };
+  // MXS-391: only with strict mode on — then the browser cannot start these, and they are leftover logic with roles
+  // (a P3 finding); with it off the console calls them by name, and the ones that store or send are guard-sub-callable.
   function rolesUnused(ix, model, out, ctx) {
-    if (!model.meta || !model.meta.knowsCallSites || !ix.userRoles.length) return;
+    if (!model.meta || !model.meta.knowsCallSites || !ix.userRoles.length || !strictOn(model)) return;
     var said = {};
     out.findings.forEach(function (f) { if (f.kind === 'sub-callable') said[f.flow] = true; });
     out.notes.forEach(function (n) { if (n.kind === 'role-wider') said[n.flow] = true; });
@@ -1846,8 +2006,8 @@
         : 'only ' + andList(kinds.map(function (k) { return k === 'App Settings' ? 'After startup' : k === 'domain model' ? 'an event handler' : k + 's'; })) + ' call it';
       out.notes.push({ kind: 'roles-unused', module: f.module || f.qualifiedName.split('.')[0], flow: f.qualifiedName, roles: who.sort(), callers: kinds,
         doubts: model.meta.readsFlowUrls ? [] : ['This model was read before MxScout read microflow URLs: one of these may have a URL of its own.'],
-        text: andList(who.map(function (x) { return '"' + x + '"'; })) + ' may call ' + f.qualifiedName + ' from the browser, yet ' + by +
-          ': no page, nanoflow, menu or published service does. Allowed roles on it only let the console call it.' });
+        text: andList(who.map(function (x) { return '"' + x + '"'; })) + ' may call ' + f.qualifiedName + ', yet ' + by +
+          ': no page, nanoflow, menu or published service does. With strict mode on the browser cannot start it, but it is leftover logic with roles that becomes a hole as soon as a page or nanoflow calls it.' });
     });
   }
 
