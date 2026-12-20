@@ -60,12 +60,25 @@
     return String(name || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
       .split(/[\s_\-.]+/).filter(Boolean).map(function (w) { return w.toLowerCase(); });
   }
+  // A "key" that names a SLOT, not a secret (2026-12-20, a review of a real application: the Marketplace feedback
+  // module's LocalStorageKey, sent to the browser on purpose, was reported as a secret the browser receives): the word
+  // "key" directly after storage, cache, cookie, sort, partition, primary or foreign — LocalStorageKey,
+  // SessionStorageKey, CacheKey, CookieKey, SortKey — is the name of a place in a store or of a column. Such a "key"
+  // does not make the name a secret, and for a constant named so a random-looking default value does not either
+  // (slotName, check). A secret word anywhere else in the name still does: StorageKeyPassword, CacheApiKey.
+  var SLOT = { storage: true, cache: true, cookie: true, sort: true, partition: true, primary: true, foreign: true };
+  function slotKey(w, i) { return w[i] === 'key' && i > 0 && SLOT[w[i - 1]] === true; }
   function secretName(name) {
     var n = String(name || '');
     var w = words(n);
     if (!n || PUBLIC.test(n) || (w.length > 1 && BESIDE[w[w.length - 1]])) return false;
     if (STRONG.test(n)) return true;
-    return w.some(function (x) { return WEAK[x]; });
+    return w.some(function (x, i) { return WEAK[x] && !slotKey(w, i); });
+  }
+  // A name whose "key" is a slot's and that says secret in no other way: nothing about such a constant is a secret.
+  function slotName(name) {
+    var w = words(name);
+    return w.some(function (x, i) { return slotKey(w, i); }) && !secretName(name);
   }
 
   // An ATTRIBUTE whose name says it holds a secret (rules 6, C10) — stricter than a constant's: the word "key" alone
@@ -119,7 +132,10 @@
       };
       c.marketplace = !!market[c.module];
       c.nameSecret = c.type === 'String' && secretName(c.name);
-      c.valueSecret = c.defaultVerdict === 'looks-secret';
+      // The key of a slot (LocalStorageKey, CacheKey …) is random-looking by nature and is no secret: its default value
+      // makes no finding, no lead and no place in the defaults risk. It stays in the list of what the browser receives.
+      c.slot = slotName(c.name);
+      c.valueSecret = !c.slot && c.defaultVerdict === 'looks-secret';
       c.secret = !c.excluded && (c.nameSecret || c.valueSecret || !!c.nameWhy);
       c.verdictText = verdictText(c);
       out.list.push(c);
@@ -193,7 +209,8 @@
     if (c.excluded) return 'excluded from the app';
     var parts = [];
     if (c.nameSecret) parts.push('secret by its name');
-    if (c.defaultVerdict === 'looks-secret') parts.push('default value ' + (c.defaultWhy || 'looks like a secret'));
+    if (c.slot && c.defaultVerdict === 'looks-secret') parts.push('the key of a slot by its name, not a secret (its default value is random-looking, as such a key is)');
+    else if (c.defaultVerdict === 'looks-secret') parts.push('default value ' + (c.defaultWhy || 'looks like a secret'));
     else if (c.defaultVerdict === 'empty') parts.push('no default value');
     else if (c.defaultVerdict === 'plain') parts.push('default value does not look like a secret');
     else parts.push('default value not judged (read from a JSON export)');
@@ -223,11 +240,13 @@
     c.list.forEach(function (x) {
       [x.qualifiedName, x.shown].forEach(function (n) {
         var k = 'm:secrets:' + n;
-        if (!live[k] && (x.secret || x.valueSecret)) out.withdrawn[k] = 'withdrawn by a change in MxScout’s rules (rules 6): the secret-named constants with a value in the model are one risk for the project, and a constant only its value made a risk is no longer one — the model did not change';
+        // 2026-12-20: a constant that names a slot (LocalStorageKey …) was a risk by its random-looking default; the rules took it away.
+        if (!live[k] && x.slot && x.defaultVerdict === 'looks-secret') out.withdrawn[k] = 'withdrawn by a change in MxScout’s rules: a constant whose name is the key of a slot (storage, cache, cookie, sort …) is not a secret, whatever its default value looks like — the model did not change';
+        else if (!live[k] && (x.secret || x.valueSecret)) out.withdrawn[k] = 'withdrawn by a change in MxScout’s rules (rules 6): the secret-named constants with a value in the model are one risk for the project, and a constant only its value made a risk is no longer one — the model did not change';
       });
     });
     return out;
   }
 
-  window.MxConstants = { check: check, of: of, risks: risks, unchecked: unchecked, clean: clean, secretName: secretName, secretAttributeName: secretAttributeName, words: words };
+  window.MxConstants = { check: check, of: of, risks: risks, unchecked: unchecked, clean: clean, secretName: secretName, slotName: slotName, secretAttributeName: secretAttributeName, words: words };
 })();
