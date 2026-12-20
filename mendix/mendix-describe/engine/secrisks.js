@@ -72,6 +72,7 @@
     'scope-delete-state': 'A delete right that does not name the state', 'guard-account-param': 'An account from the client is changed, or gets objects made for it',
     'role-manages-no-pages': 'A role that manages users and has no pages', 'services-many-modules': 'One user role opens the published services of several modules',
     'guard-auth-loose': 'An authentication microflow that matches a secret loosely', 'guard-sub-callable': 'A sub-microflow the client can call, that stores or sends',
+    'guard-sub-role-excluded': 'A sub-microflow run for a role its allowed roles leave out',
     'access-text-open': 'A text or file store read in full',
     // MXS-305.
     'flow-roles-unused': 'Allowed roles on microflows nothing in the client calls', 'service-role-pages': 'A role that calls a service by password and opens pages',
@@ -130,7 +131,51 @@
   // Still 6 (2026-12-03, MXS-304): demo-password and demo-admin are gone — Mendix creates demo users only when the app
   // runs locally or in a Free App, so neither is ever a risk on a server; a saved risk of either is withdrawn (GONE6).
   // RULES is not raised for it: every lead's hash carries RULES, so a new number would mark every decision on a lead stale.
+  // Still 6 (2026-12-20, from a review of one application on 13 model runs, checked in a running copy): a document
+  // excluded from the project gives nothing (live); a published service with nothing in front of it whose operation
+  // stores is a finding, P1, and guards.js says the missing authentication as a fact; a dictionary a role only sees as
+  // a value on its pages is no access-wider lead (valueOnly); a flow with no object parameter is weighed by
+  // guard-role-wider; a helper that reads the user for its own use no longer silences guard-escalation; an operation of
+  // a Marketplace module's own service is set aside; new: guard-sub-role-excluded.
   var RULES = 6;
+
+  // ---------- documents excluded from the project ----------
+  // Studio Pro's "Exclude from project": the document stays in the .mpr and is not part of the deployment, so nothing
+  // can call it and it calls nothing. mpr.js marks it (excluded: true; a workflow always carried it, a constant too).
+  // Every check here reads the model WITHOUT its excluded microflows, nanoflows, pages, snippets and published
+  // services, and without them as callers of anything else. The same object back when nothing is excluded, and the
+  // same view for the same model, so the checks' own per-model caches hold. A model read before the reader carried the
+  // mark has none, and is read as before.
+  var LIVE_LISTS = ['microflows', 'nanoflows', 'pages', 'snippets', 'publishedServices'];
+  var CALLER_KIND = { microflows: 'microflow', nanoflows: 'nanoflow', pages: 'page', snippets: 'snippet' };
+  var SERVICE_KIND = { REST: 'published REST service', OData: 'published OData service', 'web service': 'published web service' };
+  var liveOf = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function live(model) {
+    if (!model || typeof model !== 'object') return model;
+    var hit = liveOf && liveOf.get(model);
+    if (hit) return hit;
+    var gone = {}, any = false;
+    LIVE_LISTS.forEach(function (k) {
+      (model[k] || []).forEach(function (d) {
+        if (!d || d.excluded !== true) return;
+        any = true;
+        gone[(CALLER_KIND[k] || SERVICE_KIND[d.kind] || k) + ' ' + d.qualifiedName] = true;
+      });
+    });
+    var out = model;
+    if (any) {
+      out = Object.assign({}, model);
+      var calls = function (c) { return c && gone[c.kind + ' ' + c.name]; };
+      LIVE_LISTS.forEach(function (k) {
+        if (!Array.isArray(model[k])) return;
+        out[k] = model[k].filter(function (d) { return !(d && d.excluded === true); }).map(function (d) {
+          return d && Array.isArray(d.calledBy) && d.calledBy.some(calls) ? Object.assign({}, d, { calledBy: d.calledBy.filter(function (c) { return !calls(c); }) }) : d;
+        });
+      });
+    }
+    if (liveOf) { liveOf.set(model, out); if (out !== model) liveOf.set(out, out); }
+    return out;
+  }
 
   // ---------- what a password judgement says (security.js draws it) ----------
   // MxScout reads a password once, in the Worker, and keeps only the judgement (mpr.js judgePassword).
@@ -184,10 +229,37 @@
       if (mods.length >= 3) add('services-many-modules', r.name, 'finding', 'P3', '"' + r.name + '" opens the published services of ' + mods.length + ' modules (' + mods.slice(0, 6).join(', ') + ') — whoever holds one credential of it calls all of them.',
         'Give each integration a user role of its own, holding only the module role of its own service.', svcs.map(function (svc) { return svc.qualifiedName || svc.name; }));
     });
+    // 2026-12-20: a service of the application's own modules with nothing in front of it, one of whose operations
+    // stores or sends (guards.js stores: a commit, a delete, a call out, in the microflow or in what it calls), is a
+    // finding, P1 — anybody who knows the address changes data. One that only reads, an OData service (its entity sets
+    // name no microflow) and a Marketplace module's own service (a sign-in callback) stay worth knowing.
+    var G = typeof window !== 'undefined' ? window.MxGuards : null, market = {};
+    (model.modules || []).forEach(function (m) { if (m && m.fromAppStore) market[m.name] = true; });
     (model.publishedServices || []).forEach(function (svc) {
+      if (!svc || svc.excluded === true) return;
       var open = Array.isArray(svc.allowedModuleRoles) && !svc.allowedModuleRoles.length && !(svc.authentication || []).length && !svc.authenticationMicroflow;
-      if (open) add('service-open', svc.qualifiedName || svc.name, 'note', 'P3', svc.name + ' (' + svc.kind + ') has no role list and no authentication.',
-        'Nothing, if it must be reachable before sign-in (a callback); otherwise give it authentication and the module roles allowed to call it.', [svc.qualifiedName].filter(Boolean));
+      if (!open) return;
+      var writing = [];
+      if (G && G.stores && !market[svc.module || modOf(svc.qualifiedName)]) (svc.exposes || []).forEach(function (op) {
+        var m = /→\s*(\S+)\s*$/.exec(str(op));
+        if (m && G.stores(model, m[1])) writing.push({ label: str(op).replace(/\s*→.*$/, ''), flow: m[1] });
+      });
+      if (!writing.length) {
+        add('service-open', svc.qualifiedName || svc.name, 'note', 'P3', svc.name + ' (' + svc.kind + ') has no role list and no authentication.',
+          'Nothing, if it must be reachable before sign-in (a callback); otherwise give it authentication and the module roles allowed to call it.', [svc.qualifiedName].filter(Boolean));
+        return;
+      }
+      var ops = writing.map(function (w) { return w.label; });
+      var text = svc.name + ' (' + svc.kind + ') requires no authentication — it has no authentication types, no allowed roles and no authentication microflow — and ' +
+        (ops.length === 1 ? 'its operation ' + ops[0] + ' stores' : ops.length + ' of its operations (' + ops.slice(0, 4).join(', ') + (ops.length > 4 ? ', …' : '') + ') store') +
+        ' or send' + (ops.length === 1 ? 's' : '') + ' something: whoever knows the address changes data without signing in.';
+      add('service-open', svc.qualifiedName || svc.name, 'finding', 'P1', text,
+        'Give the service authentication and the module roles allowed to call it. If it must be reachable before sign-in (a callback), confirm that, and keep what its operations store to what the request proves it may change.',
+        [svc.qualifiedName].filter(Boolean).concat(uniq(writing.map(function (w) { return w.flow; }))));
+      var x = out[out.length - 1];
+      x.evidence = [svc.name + ' has no authentication types, no allowed roles and no authentication microflow.'].concat(writing.slice(0, 6).map(function (w) { return w.label + ' runs ' + w.flow + ', which stores or sends something (a commit, a delete, a call out), itself or in what it calls.'; }));
+      x.scenario = 'Somebody who is not signed in sends ' + ops[0] + ' to ' + svc.name + '.';
+      x.impact = 'Data is changed, deleted or sent by anyone who reaches the address.';
     });
     return out;
   }
@@ -620,6 +692,11 @@
     }
     var mod = modOf(qn);
     if (!ix.market[mod] || mod === 'Administration') return null;
+    // 2026-12-20: an operation of the module's OWN published service (a sign-in callback, a key set) is public by
+    // design and not the application's to change; the module's known vulnerabilities are the advisories' to say.
+    if (check === 'service-op-unscoped' && src && src.service && modOf(src.service) === mod) {
+      return 'an operation of ' + mod + '’s own published service (' + src.service + ') — public by design, as a sign-in callback is; what is known to be wrong with the module is in the advisories';
+    }
     var flow = ix.flow[qn], users;
     if (flow) {
       if (!entered[qn]) return 'nothing in the application leads to ' + qn + ' — no page, menu or flow outside ' + mod + ' opens or calls it';
@@ -632,7 +709,7 @@
   // The checks whose risk is about one flow (its first place) or one entity, in a module of its own.
   var ASIDE = { 'guard-page-hides': true, 'guard-bypass-xpath': true, 'guard-same-entity': true, 'guard-escalation': true, 'guard-role-wider': true,
     'service-op-unscoped': true, 'access-fails': true, 'scope-write': true, 'scope-delete': true, 'market-admin': true,
-    'guard-scope-set': true, 'guard-account-param': true, 'guard-sub-callable': true, 'guard-auth-loose': true, 'scope-delete-state': true, 'access-finds-nothing': true };
+    'guard-scope-set': true, 'guard-account-param': true, 'guard-sub-callable': true, 'guard-sub-role-excluded': true, 'guard-auth-loose': true, 'scope-delete-state': true, 'access-finds-nothing': true };
 
   // ---------- an attribute whose name says it holds a secret (rules 5, MXS-173) ----------
   // A password, a token or an API key kept as an ATTRIBUTE, not as a constant: the name is the only hint the model
@@ -1049,7 +1126,7 @@
   // R = { id, check, register: 'finding' | 'note', level, theme, title, detail, fix, where[], key?, recipe }
   // Each module is used when it is loaded (in the browser all are; the skill's engine loads them all too).
   function check(model) {
-    model = model || {};
+    model = live(model || {});
     var W = typeof window !== 'undefined' ? window : {};
     var risks = [], leads = [], other = [], notChecked = [], setAside = [], ids = {}, ix = indexOf(model), admins = adminsOf(model), entered = enteredOf(model, ix.market);
     ix.pagesOf = {}; ix.flowsOf = {};
@@ -1237,12 +1314,13 @@
       });
 
       // The leads the review needed (rules 6, N2, N4, N9, N10).
-      var NEW = { 'scope-set': 'guard-scope-set', 'account-param': 'guard-account-param', 'auth-loose': 'guard-auth-loose', 'sub-callable': 'guard-sub-callable' };
+      var NEW = { 'scope-set': 'guard-scope-set', 'account-param': 'guard-account-param', 'auth-loose': 'guard-auth-loose', 'sub-callable': 'guard-sub-callable', 'sub-role-excluded': 'guard-sub-role-excluded' };
       var TITLE = {
         'scope-set': function (f) { return f.flow + ' sets ' + list(f.associations) + ', which keeps rows to the user, without looking at the caller'; },
         'account-param': function (f) { return f.flow + (f.credential ? ' makes a credential for an account the client names' : ' changes an account the client names, or makes objects for it'); },
         'auth-loose': function (f) { return f.flow + ' matches a credential loosely'; },
-        'sub-callable': function (f) { return f.flow + (f.entry ? ' is a sub-microflow the client may call' : ' has allowed roles, nothing in the client calls it, and strict mode is off') + ', and it ' + (f.sends ? 'sends' : 'stores'); }
+        'sub-callable': function (f) { return f.flow + (f.entry ? ' is a sub-microflow the client may call' : ' has allowed roles, nothing in the client calls it, and strict mode is off') + ', and it ' + (f.sends ? 'sends' : 'stores'); },
+        'sub-role-excluded': function (f) { return f.flow + ' runs ' + f.sub + ' for ' + list(quoted(f.roles)) + ', which the allowed roles of ' + f.sub + ' leave out'; }
       };
       var FIX = {
         'scope-set': function (f) { return 'In ' + f.flow + ', check before the change that the caller may put that object into that scope (compare with $currentUser), or set Apply entity access to Yes and give the association write only where it belongs.'; },
@@ -1251,10 +1329,12 @@
         'sub-callable': function (f) {
           return f.entry ? 'In ' + f.flow + ', compare what it is handed with $currentUser before it ' + (f.sends ? 'sends' : 'stores') + ', or let the client call a microflow that checks the caller and take the roles off Allowed roles of ' + f.flow + '.'
             : 'Take every role off Allowed roles of ' + f.flow + ' (only the server calls it, and it needs none), or switch strict mode on; if the client is meant to call it, compare what it is handed with $currentUser before it ' + (f.sends ? 'sends' : 'stores') + '.';
-        }
+        },
+        'sub-role-excluded': function (f) { return 'In ' + f.flow + ', put a decision in front of the call to ' + f.sub + ' that lets through only the roles ' + f.sub + ' allows (or give each role an action of its own); if ' + list(quoted(f.roles)) + ' ' + (f.roles.length > 1 ? 'are' : 'is') + ' meant to run it, add the module role to Allowed roles of ' + f.sub + '.'; }
       };
       g.findings.filter(function (f) { return NEW[f.kind]; }).forEach(function (f) {
-        add(NEW[f.kind], f.flow, 'lead', null, 'access', TITLE[f.kind](f), f.text, FIX[f.kind](f), [f.flow].concat(f.entities || []).concat(f.service ? [f.service] : []), null, f);
+        // One lead per flow; guard-sub-role-excluded one per flow and sub-microflow (a flow may call several).
+        add(NEW[f.kind], f.sub ? f.flow + ' ' + f.sub : f.flow, 'lead', null, 'access', TITLE[f.kind](f), f.text, FIX[f.kind](f), [f.flow].concat(f.entities || []).concat(f.service ? [f.service] : []), null, f);
       });
 
       // MXS-305: allowed roles on microflows nothing in the client calls — one entry per module with the flows as
@@ -1331,11 +1411,34 @@
           who + ' read every ' + t.entity + ' — the rule' + (t.moduleRoles.length > 1 ? 's' : '') + ' for ' + list(t.moduleRoles) + ' ha' + (t.moduleRoles.length > 1 ? 've' : 's') + ' no XPath — and it holds ' + (t.file ? 'files' : '') + (t.file && t.attributes.length ? ' and ' : '') + (t.attributes.length ? 'long text (' + t.attributes.join(', ') + ')' : '') + ': whatever is written into it by anyone is readable by all of them. Look at whether it is a copy of what other rules keep to their owner (a sent mail, a comment, an attachment).',
           'Give the read rule an XPath that follows what the entity belongs to, the way its owner’s rule does.', [t.entity], null, { facts: [list(t.moduleRoles) + ': read, no XPath.'], rank: 1 });
       });
+      // 2026-12-20: a dictionary a role only sees as a VALUE — every use of the entity by that role is a page or snippet
+      // naming it over an association (Address/Country/Name: nothing fetches it by itself), every rule of the role on
+      // it is read-only, and it is no file or image, has no association with an account and is no text store — is not
+      // a lead: on the reviewed application all four such leads were dropped by every run. Judged per user role; by
+      // what the model says, never by the entity's or the module's name (a module of dictionaries held two real holes).
+      var isAccount = function (q) { for (var n = 0; q && n < 20; n++) { if (q === 'System.User') return true; q = ix.ent[q] ? ix.ent[q].generalization : null; } return false; };
+      var isFile = function (q) { for (var n = 0; q && n < 20; n++) { if (q === 'System.FileDocument' || q === 'System.Image') return true; q = ix.ent[q] ? ix.ent[q].generalization : null; } return false; };
+      var toAccount = {};
+      (model.associations || []).forEach(function (a) {
+        if (!a) return;
+        if (isAccount(a.other)) toAccount[a.owner] = true;
+        if (isAccount(a.owner)) toAccount[a.other] = true;
+      });
+      var valueOnly = function (i) {
+        var uses = i.uses || [];
+        if (!uses.length || !uses.every(function (u) { return u && u.how === 'mention' && (u.via === 'page' || u.via === 'snippet'); })) return false;
+        var rules = rulesOn(ix, i.entity, rolesOfUser(ix, i.userRole));
+        if (!rules.length || rules.some(function (r) { return r.allowCreate || r.allowDelete || r.defaultAccess === 'rw' || writtenBy(r).length; })) return false;
+        return !isFile(i.entity) && !isAccount(i.entity) && !toAccount[i.entity] && !textBy[i.entity];
+      };
+      var shownAsValue = {};
+      (use.wider || []).forEach(function (i) { if (valueOnly(i)) shownAsValue[i.entity + ' ' + i.userRole] = true; });
       var widerBy = {};
       (use.wider || []).forEach(function (i) {
         if (admins[i.userRole] || textBy[i.entity]) return;
         var e = ix.ent[i.entity];
         if (e && e.persistable === false) return;
+        if (shownAsValue[i.entity + ' ' + i.userRole]) return;
         if (asideOf(ix, admins, entered, 'access-wider', i.entity, {})) return;
         var x = widerBy[i.entity] = widerBy[i.entity] || { roles: [], moduleRoles: [] };
         if (x.roles.indexOf(i.userRole) === -1) x.roles.push(i.userRole);
@@ -1403,6 +1506,9 @@
       var child = {};
       (use.notInherited || []).forEach(function (i) {
         if (admins[i.userRole]) return;
+        // The same dictionary shown only as a value is no lead here either; where the parent's delete takes the child
+        // with it, it stays the finding it is.
+        if (i.cascade !== true && shownAsValue[i.entity + ' ' + i.userRole]) return;
         var c = child[i.entity] = child[i.entity] || { entity: i.entity, parents: [], roles: [], xpaths: [], sensitive: i.sensitive || null, cascade: [], via: [] };
         // Rules 6 (C7): the parents whose delete takes the child with it come first; a reference without it is a lead.
         if (i.cascade === true && c.cascade.indexOf(i.parent) === -1) { c.cascade.push(i.parent); c.via.push(i.association); }
@@ -1616,7 +1722,7 @@
     return best;
   }
   function unchecked(model, ids) {
-    model = model || {};
+    model = live(model || {});
     var W = typeof window !== 'undefined' ? window : {}, now = {}, out = {};
     var res = of(model);
     res.risks.forEach(function (r) { now[r.id] = true; });
@@ -1697,7 +1803,7 @@
   var GONE6 = /^mx-(demo-password|demo-admin)(-|$)/;
   // `ids`: the risks known before (decided, kept), when the caller has them — part() does.
   function withdrawn(model, ids) {
-    model = model || {};
+    model = live(model || {});
     var base = gone && gone.get(model);
     if (base) return withIds(model, base, ids);
     var W = typeof window !== 'undefined' ? window : {}, now = {}, out = {};
@@ -1771,6 +1877,7 @@
   // Once per model: the Security screen asks on every draw.
   var kept = typeof WeakMap === 'function' ? new WeakMap() : null;
   function of(model) {
+    model = live(model);
     var hit = kept && kept.get(model);
     if (!hit) { hit = check(model); if (kept) kept.set(model, hit); }
     return hit;
@@ -1882,5 +1989,5 @@
     return null;
   }
 
-  window.MxSecRisks = { CHECKS: CHECKS, RULES: RULES, check: check, of: of, part: part, withdrawn: withdrawn, unchecked: unchecked, checkOf: checkOf, settings: settings, passwordVerdict: passwordVerdict, riskId: riskId, slug: slug, idOf: idOf, recipeText: recipeText, leadHash: leadHash, markLeads: markLeads, VERDICTS: VERDICTS };
+  window.MxSecRisks = { CHECKS: CHECKS, RULES: RULES, check: check, of: of, live: live, part: part, withdrawn: withdrawn, unchecked: unchecked, checkOf: checkOf, settings: settings, passwordVerdict: passwordVerdict, riskId: riskId, slug: slug, idOf: idOf, recipeText: recipeText, leadHash: leadHash, markLeads: markLeads, VERDICTS: VERDICTS };
 })();

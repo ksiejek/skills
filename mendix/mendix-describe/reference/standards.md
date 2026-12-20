@@ -6,7 +6,7 @@ What MxScout finds wrong in a Mendix model, turned into how to build it right. E
 
 **How to use it.** Refining a story that changes the model: name the standards it touches by id (for example 'anon', 'scope-write', 'conv-microflow-prefix'), and build to them. Fixing a risk MxScout reported: the part of its id after 'mx-' and before the subject is the entry to read.
 
-Three parts: **Checked by MxScout** (57 standards, one per check, under the check’s id), **Judged by an agent** (9, no check) and **Conventions** (7, no check).
+Three parts: **Checked by MxScout** (58 standards, one per check, under the check’s id), **Judged by an agent** (9, no check) and **Conventions** (7, no check).
 
 ## Checked by MxScout
 
@@ -17,7 +17,7 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 | `strict-mode-off` | Strict mode | P2 | LCNC-SEC-05 | — |
 | `page-url-check` | Page URL check | P3 | LCNC-SEC-05 | — |
 | `role-manages-all` | User role that manages every role | P3 | LCNC-SEC-02 | — |
-| `service-open` | Published service with nothing in front of it | P3 | LCNC-SEC-04 | — |
+| `service-open` | Published service with nothing in front of it | P1, P3 | LCNC-SEC-04 | — |
 | `anon` | Anonymous role (Mendix MXS003–MXS010) | P1, P2, P3 | LCNC-SEC-02 | MXS003–MXS010 |
 | `selfreg` | Self-registration | P1, P2, P3 | LCNC-SEC-01 | — |
 | `accounts` | User accounts | P1, P2, P3 | LCNC-SEC-01 | — |
@@ -59,6 +59,7 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 | `services-many-modules` | One user role opens the published services of several modules | P3 | LCNC-SEC-04 | — |
 | `guard-auth-loose` | An authentication microflow that matches a secret loosely | — | LCNC-SEC-01 | — |
 | `guard-sub-callable` | A sub-microflow the client can call, that stores or sends | — | LCNC-SEC-02 | — |
+| `guard-sub-role-excluded` | A sub-microflow run for a role its allowed roles leave out | — | LCNC-SEC-02 | — |
 | `access-text-open` | A text or file store read in full | — | LCNC-SEC-03 | — |
 | `flow-roles-unused` | Allowed roles on microflows nothing in the client calls | P3 | LCNC-SEC-02 | — |
 | `service-role-pages` | A role that calls a service by password and opens pages | P2 | LCNC-SEC-04 | — |
@@ -132,9 +133,9 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 
 ### `service-open` — Published service with nothing in front of it
 
-*worth knowing · P3 · access · LCNC-SEC-04 · no Mendix code · risk id `mx-service-open-<service>`*
+*finding or worth knowing · P1 or P3 · access · LCNC-SEC-04 · no Mendix code · risk id `mx-service-open-<service>`*
 
-**What is wrong.** A published REST, OData or web service has no list of allowed module roles and no authentication.
+**What is wrong.** A published REST, OData or web service has no list of allowed module roles, no authentication and no authentication microflow. A finding, P1, when the service belongs to the application’s own modules and one of its REST operations runs a microflow that commits, deletes or calls out, itself or in what it calls: whoever knows the address changes data without signing in. Worth knowing, P3, when its operations only read, for an OData or web service, and for a Marketplace module’s own service (a sign-in callback).
 
 **Build it this way.** Every published REST, OData and web service has authentication and names the module roles allowed to call it; a service meant for anyone is published for the anonymous role on purpose, and gives it only what it publishes.
 
@@ -640,6 +641,18 @@ Three parts: **Checked by MxScout** (57 standards, one per check, under the chec
 **Build it this way.** A microflow the client can call compares what it is handed with $currentUser before it stores or sends; a microflow only other microflows call has no allowed roles, or the app runs with strict mode on.
 
 **Fix an existing model.** Compare what it is handed with $currentUser before it stores or sends, or let the client call a microflow that checks the caller and take every role off Allowed roles of this one.
+
+**Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · [Implementing Best Practices for App Security](https://docs.mendix.com/howto/security/best-practices-security/) · MxScout `public/guards.js`
+
+### `guard-sub-role-excluded` — A sub-microflow run for a role its allowed roles leave out
+
+*lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-guard-sub-role-excluded-<microflow>-<sub-microflow>`*
+
+**What is wrong.** A microflow the client calls, with Apply entity access off, calls a sub-microflow that commits, deletes or calls out, and the sub-microflow’s allowed roles keep at least one role of the caller that does not administer the application and leave another such role out. Mendix checks a microflow’s allowed roles only when the client calls it, never when a microflow does, so the role left out runs the sub-microflow through the caller. A lead: a decision in the caller that reads the user’s role is not something the check reads.
+
+**Build it this way.** A microflow that calls a sub-microflow some of its own roles must not run decides on the user’s role before the call, or each role has an action of its own; allowed roles on a sub-microflow are not relied on to keep a role out of a call another microflow makes.
+
+**Fix an existing model.** Put a decision on the user’s role in front of the call so that only the roles the sub-microflow allows reach it, or give each role its own action; if the role is meant to run it, add its module role to the sub-microflow’s allowed roles.
 
 **Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · [Implementing Best Practices for App Security](https://docs.mendix.com/howto/security/best-practices-security/) · MxScout `public/guards.js`
 

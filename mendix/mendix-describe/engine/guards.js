@@ -830,12 +830,22 @@
     var ctx = { model: model, stateUse: stateUse, admins: adminRoles(model), market: {}, triggers: triggers };
     (model.modules || []).forEach(function (m) { if (m && m.fromAppStore) ctx.market[m.name] = true; });
 
+    var bare = [];
     function judge(flow, kind) {
       var params = (flow.parameters || []).filter(function (p) { return p && p.entityQualifiedName && !p.isList; })
         .map(function (p) { return { name: p.name, entity: p.entityQualifiedName }; });
-      if (!params.length) return;
       var callers = callersOf(ix, flow);
       if (!callers.length) return;
+      if (!params.length) {
+        // A microflow with no object parameter the client calls (2026-12-20, a review of one application on 13 runs):
+        // there is no object to follow, so it has no steps and no verdict, and it stays out of flows and list — but a
+        // role may still call it that no page offers it to, and one call then works on every row the flow fetches
+        // itself. Kept apart for roleWider alone.
+        if (kind === 'microflow' && (triggers[flow.qualifiedName] || []).length) bare.push({
+          qualifiedName: flow.qualifiedName, name: flow.name, module: flow.module, kind: kind, applyEntityAccess: !!flow.applyEntityAccess,
+          callers: callers.map(function (c) { return c.name; }), params: [], triggers: triggers[flow.qualifiedName], steps: [], bare: true });
+        return;
+      }
       var r = {
         qualifiedName: flow.qualifiedName, name: flow.name, module: flow.module, kind: kind,
         applyEntityAccess: kind === 'microflow' ? !!flow.applyEntityAccess : true,
@@ -875,6 +885,7 @@
       escalationWrite(ix, r, out.findings, ctx);
       roleWider(ix, r, out.notes, ctx);
     });
+    bare.forEach(function (r) { roleWider(ix, r, out.notes, ctx); });
     bypassXpath(ix, model, out.findings);
     serviceOps(ix, model, out.findings, ctx);
     out.logic = logicOf(ix, model);
@@ -883,12 +894,13 @@
     accountParam(ix, model, out.findings, ctx);
     authLoose(ix, model, out.findings);
     subCallable(ix, model, out.findings, ctx);
+    subRoleExcluded(ix, model, out.findings, ctx);
     rolesUnused(ix, model, out, ctx);
     serviceRolePages(ix, model, out.notes, ctx);
     var said = {};
     out.findings = out.findings.filter(function (f) { if (said[f.text]) return false; said[f.text] = true; return true; });
     // MXS-391: every guard lead says how the browser reaches the flow and whether each role can hand it its objects.
-    var GUARD = { 'page-hides': 1, 'bypass-xpath': 1, 'escalation-write': 1, 'scope-set': 1, 'account-param': 1, 'auth-loose': 1, 'sub-callable': 1, 'role-wider': 1 };
+    var GUARD = { 'page-hides': 1, 'bypass-xpath': 1, 'escalation-write': 1, 'scope-set': 1, 'account-param': 1, 'auth-loose': 1, 'sub-callable': 1, 'role-wider': 1, 'sub-role-excluded': 1 };
     out.findings.concat(out.notes).forEach(function (f) {
       if (!f || !GUARD[f.kind] || !f.flow) return;
       f.facts = accessFacts(ix, model, f.flow, f.roles || plainCallers(ix, ix.micro[f.flow] || ix.nano[f.flow] || {}, ctx), ctx).concat(f.facts || []);
@@ -1484,7 +1496,11 @@
     // fetches the caller's own account. A check one branch earlier than MxScout counts as "in front of the step"
     // is still the author checking the caller, and reading only what stands strictly in front turned every
     // second microflow of a real application into a finding (MXS-173).
-    if (checksUser(ix, r.qualifiedName, ix.micro[r.qualifiedName])) return;
+    // 2026-12-20 (a review of one application on 13 runs): a helper that fetches the caller's account counts only when
+    // the flow itself decides on what it handed back, or fetches by it. A sub-microflow that reads the user for its
+    // own use (the author of a log line) checks nobody: the lead is made, with that as a doubt.
+    var asked = userUse(ix, r.qualifiedName, ix.micro[r.qualifiedName]);
+    if (asked.own) return;
     var byKey = {};
     (r.steps || []).forEach(function (st) {
       if (st.kind === 'page' || !stored(ix, st.entity) || !ix.entity[st.entity]) return;
@@ -1550,6 +1566,10 @@
           var d = m.kind === 'attribute'
             ? 'A decision in front of it reads ' + m.name + ' of the object' + (m.why ? ' (' + m.why + ')' : '') + ': look at whether that is the check.'
             : (m.kind === 'rule' ? 'The rule ' : m.kind === 'java' ? 'The Java action ' : 'The microflow ') + m.name + ' stands in front of it and MxScout cannot read what it checks.';
+          if (f.doubts.indexOf(d) === -1) f.doubts.push(d);
+        });
+        asked.subs.forEach(function (q) {
+          var d = 'The microflow ' + q + ', which ' + r.qualifiedName + ' calls, reads the signed-in user, and no decision or XPath of ' + r.qualifiedName + ' uses what it found: look at whether that is a check of the caller, or only the author of what it stores.';
           if (f.doubts.indexOf(d) === -1) f.doubts.push(d);
         });
       });
@@ -1623,6 +1643,11 @@
   // using the account as the author of what the operation creates is no comparison. A service whose allowed roles
   // only user roles that open no page hold is system-to-system and not judged. Every one is a lead, saying whether
   // the operation stores anything.
+  // A published service with no role list, no authentication and no authentication microflow (secrisks.js service-open
+  // reads it the same way): whoever reaches the address calls it.
+  function openService(svc) {
+    return !!svc && Array.isArray(svc.allowedModuleRoles) && !svc.allowedModuleRoles.length && !(svc.authentication || []).length && !svc.authenticationMicroflow;
+  }
   function serviceOps(ix, model, findings, ctx) {
     var opens = opensPage(ix, model);
     (model.publishedServices || []).forEach(function (svc) {
@@ -1643,18 +1668,28 @@
         if (!hit || op.checks || f.applyEntityAccess) return;
         var writes = storesDeep(ix, f.qualifiedName);
         var deletes = ((f.graph && f.graph.nodes) || []).some(function (n) { return !n.disabled && n.action === 'DeleteAction'; });
-        findings.push({
+        // 2026-12-20: what authenticates the service is in the model — with no role list, no authentication and no
+        // authentication microflow that is a fact, said as one, instead of the doubt "look at what authenticates it".
+        var open = openService(svc);
+        var openFact = open ? (svc.name || 'The service') + ' requires no authentication: it has no authentication types, no allowed roles and no authentication microflow, so whoever knows its address calls it.' : null;
+        var o = {
           kind: 'service-unscoped', priority: 'P2', rank: deletes || isA(ix, hit.entity, 'System.User') ? 1 : writes ? 2 : 3,
-          confidence: 'suspected', flow: f.qualifiedName, entity: hit.entity,
-          service: svc.qualifiedName || svc.name, operation: op.label, xpath: hit.xpath, writes: writes,
-          doubts: safe.length ? [] : ['No other operation of ' + (svc.name || 'the service') + ' compares the object with the authenticated user either, so MxScout cannot tell whether this service is meant to be open — look at what authenticates it.'],
-          evidence: (safe.length ? [andList(safe.slice(0, 4)) + ' of the same service ' + (safe.length === 1 ? 'does' : 'do') + ' compare the object with the authenticated user; this one does not.'] : [])
+          confidence: open ? 'confirmed' : 'suspected', flow: f.qualifiedName, entity: hit.entity,
+          service: svc.qualifiedName || svc.name, operation: op.label, xpath: hit.xpath, writes: writes, open: open,
+          doubts: open || safe.length ? [] : ['No other operation of ' + (svc.name || 'the service') + ' compares the object with the authenticated user either, so MxScout cannot tell whether this service is meant to be open — look at what authenticates it.'],
+          evidence: (open ? [openFact] : [])
+            .concat(safe.length ? [andList(safe.slice(0, 4)) + ' of the same service ' + (safe.length === 1 ? 'does' : 'do') + ' compare the object with the authenticated user; this one does not.'] : [])
             .concat([writes ? f.qualifiedName + ' stores or sends something (a commit, a delete, a call out).' : f.qualifiedName + ' stores nothing: it reads.']),
           text: (svc.name || 'A published service') + ' exposes ' + op.label + ' as ' + f.qualifiedName +
             ', which does not apply entity access and fetches ' + hit.entity + ' by a value the request carries (' + hit.xpath +
             '), while no decision in it, nor that retrieve, compares the object with the user the service authenticated: the key in the request decides whose object it is. ' +
-            (writes ? 'The operation stores or sends something.' : 'The operation stores nothing; it reads.')
-        });
+            (writes ? 'The operation stores or sends something.' : 'The operation stores nothing; it reads.') + (open ? ' ' + openFact : '')
+        };
+        if (open) {
+          o.scenario = 'Somebody who is not signed in calls ' + op.label + ' of ' + (svc.name || 'the service') + ' with the key of any ' + shortName(hit.entity) + '.';
+          o.impact = writes ? 'Any ' + shortName(hit.entity) + ' the request names is ' + (deletes ? 'deleted or changed' : 'changed, or data is stored or sent for it') + ', by anyone who reaches the address.' : 'Any ' + shortName(hit.entity) + ' the request names is read by anyone who reaches the address.';
+        }
+        findings.push(o);
       });
     });
   }
@@ -1724,6 +1759,32 @@
       return USER.test(String(n.expression || '')) || USER.test(String(p.xpath || '')) ||
         (n.action === 'MicroflowCallAction' && p.target && p.target !== qn && fetchesUser(ix, p.target));
     });
+  }
+
+  // Where a flow reads the signed-in user (2026-12-20). own: an expression or an XPath of the flow itself names the
+  // user, or a decision or an XPath of it uses what a helper that fetches the caller's account handed back (or what the
+  // flow fetched from that over an association: the caller's team). subs: the helpers that fetch the account, called
+  // here — with own false, nothing in this flow decides on what they found. → { own, subs: [qualifiedName] }
+  function userUse(ix, qn, flow) {
+    var out = { own: false, subs: [] };
+    if (!flow) return out;
+    var nodes = ((flow.graph && flow.graph.nodes) || []).filter(function (n) { return n && !n.disabled; }), vars = {};
+    nodes.forEach(function (n) {
+      var p = n.props || {};
+      if (n.action !== 'MicroflowCallAction' || !p.target || p.target === qn || !fetchesUser(ix, p.target)) return;
+      if (out.subs.indexOf(p.target) === -1) out.subs.push(p.target);
+      if (p.out) vars[p.out] = true;
+    });
+    for (var round = 0; round < 3; round++) nodes.forEach(function (n) {
+      var p = n.props || {};
+      if (n.action === 'RetrieveAction' && p.source === 'By association' && p.out && vars[p.from]) vars[p.out] = true;
+    });
+    var held = function (text) { return refsIn(String(text || '')).some(function (x) { return vars[x.v]; }); };
+    out.own = nodes.some(function (n) {
+      var p = n.props || {};
+      return USER.test(String(n.expression || '')) || USER.test(String(p.xpath || '')) || (n.kind === 'decision' && held(n.expression)) || held(p.xpath);
+    });
+    return out;
   }
 
   // ---------- what the drawing says about the logic, not about access ----------
@@ -1979,6 +2040,44 @@
     });
   }
 
+  // ---------- a sub-microflow run for a role its own allowed roles leave out (2026-12-20) ----------
+  // Mendix checks a microflow's allowed roles when the CLIENT calls it, never when another microflow does. So an
+  // orchestrator P the client calls, with Apply entity access off, that calls a sub-microflow S which stores, runs S
+  // for every role P allows — also for a role the allowed roles of S leave out. A lead only where S's roles are a
+  // real split of P's: they keep at least one role of P that does not administer the application and drop another
+  // (a sub-microflow allowed to administrators alone is a helper nobody split by role: four such pairs on the reviewed
+  // application were noise). A decision in P that reads the caller's role is not something MxScout reads: a lead.
+  function subRoleExcluded(ix, model, findings, ctx) {
+    (model.microflows || []).forEach(function (f) {
+      if (!f || !f.qualifiedName || f.applyEntityAccess || inMarket(ctx, f.qualifiedName) || !f.graph) return;
+      var who = plainCallers(ix, f, ctx);
+      if (who.length < 2) return;
+      var ce = clientEntry(model, f, ctx);
+      if (!ce.list.length) return;
+      var seen = {};
+      (f.graph.nodes || []).forEach(function (n) {
+        var p = (n && n.props) || {};
+        if (!n || n.disabled || n.kind !== 'activity' || n.action !== 'MicroflowCallAction' || !p.target || p.target === f.qualifiedName || seen[p.target]) return;
+        seen[p.target] = true;
+        var sub = ix.micro[p.target];
+        if (!sub || !(sub.allowedModuleRoles || []).length || !storesDeep(ix, p.target)) return;
+        var may = {};
+        callersOf(ix, sub).forEach(function (u) { may[u.name] = true; });
+        var kept = who.filter(function (x) { return may[x]; }), left = who.filter(function (x) { return !may[x]; });
+        if (!kept.length || !left.length) return;
+        var q = function (l) { return andList(l.map(function (x) { return '"' + x + '"'; })); };
+        findings.push({ kind: 'sub-role-excluded', priority: 'P2', rank: 2, confidence: 'suspected', flow: f.qualifiedName, sub: p.target, entity: null, entities: [p.target], roles: left.sort(), kept: kept.sort(),
+          evidence: [f.qualifiedName + ' has Apply entity access = No, ' + q(who) + ' may call it, and it calls ' + p.target + '.',
+            'Allowed roles of ' + p.target + ' (' + sub.allowedModuleRoles.join(', ') + ') let in ' + q(kept) + ' and not ' + q(left) + '.',
+            p.target + ' stores or sends something (a commit, a delete, a call out), itself or in what it calls.',
+            'Mendix checks a microflow’s allowed roles only when the client calls it, not when a microflow calls it.'],
+          doubts: ['Whether a decision in ' + f.qualifiedName + ' keeps ' + q(left) + ' away from the call — a decision that reads the caller’s role is not something MxScout reads: look at what stands in front of the call to ' + p.target + '.'],
+          text: q(left) + (left.length > 1 ? ' run ' : ' runs ') + p.target + ' through ' + f.qualifiedName + ', although the allowed roles of ' + p.target + ' leave ' + (left.length > 1 ? 'them' : 'it') +
+            ' out (they let in ' + q(kept) + '): Mendix does not check a sub-microflow’s allowed roles when a microflow calls it, and ' + f.qualifiedName + ' does not apply entity access.' });
+      });
+    });
+  }
+
   // ---------- allowed roles on a microflow nothing in the client calls (MXS-305) ----------
   // Allowed roles say who may call a microflow from the browser; a microflow only the server runs — called by other
   // microflows, a scheduled event, After startup, an event handler — runs whatever roles it has. Roles on it open a
@@ -2061,10 +2160,25 @@
     });
     var extra = r.callers.filter(function (n) { return !offered[n] && !admins[n]; });
     if (!extra.length || !Object.keys(offered).length) return;
-    notes.push({ kind: 'role-wider', flow: r.qualifiedName, flowKind: r.kind, roles: extra.sort(), offeredTo: Object.keys(offered).sort(),
+    var note = { kind: 'role-wider', flow: r.qualifiedName, flowKind: r.kind, roles: extra.sort(), offeredTo: Object.keys(offered).sort(),
       text: andList(extra.map(function (x) { return '"' + x + '"'; })) + (extra.length > 1 ? ' may call ' : ' may call ') + r.qualifiedName +
         ', and no page, snippet or nanoflow offers it to ' + (extra.length > 1 ? 'them' : 'it') + ': every trigger of it is on a page or in a container kept to ' +
-        andList(Object.keys(offered).sort().map(function (x) { return '"' + x + '"'; })) + '. From the console it still runs.' });
+        andList(Object.keys(offered).sort().map(function (x) { return '"' + x + '"'; })) + '. From the console it still runs.' };
+    if (r.bare) note.facts = [bareFact(ix, r)];
+    notes.push(note);
+  }
+  // What one call of a flow with no object parameter works on: the rows it fetches from the database itself, by XPath.
+  function bareFact(ix, r) {
+    var f = ix.micro[r.qualifiedName] || {}, rows = [];
+    ((f.graph && f.graph.nodes) || []).forEach(function (n) {
+      var p = n.props || {};
+      if (n.disabled || n.kind !== 'activity' || n.action !== 'RetrieveAction' || p.source !== 'From database' || !p.entity) return;
+      var row = p.entity + (p.xpath ? ' ' + oneLine(p.xpath) : ' (no XPath: every row)');
+      if (rows.indexOf(row) === -1) rows.push(row);
+    });
+    return ((f.parameters || []).length ? 'No object parameter' : 'No parameters') + ', Apply entity access = ' + (r.applyEntityAccess ? 'Yes' : 'No') + ': the caller hands it nothing to narrow it by, so one call works on ' +
+      (rows.length ? (r.applyEntityAccess ? 'the rows the caller’s own rules allow of ' : 'every row of ') + andList(rows.slice(0, 3).concat(rows.length > 3 ? [(rows.length - 3) + ' more'] : [])) + '.'
+        : 'whatever the flows it calls fetch: it retrieves nothing from the database itself.');
   }
 
   // The same answer for the same model object, worked out once: the
@@ -2105,7 +2219,18 @@
     return head + 'a condition';
   }
 
+  // Does a flow, or anything it calls, store or send (storesDeep)? For secrisks.js, which asks it of a published
+  // service's operations; the index is made once per model.
+  var storeIx = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function stores(model, qn) {
+    if (!model || typeof model !== 'object') return false;
+    var ix = storeIx && storeIx.get(model);
+    if (!ix) { ix = indexModel(model); if (storeIx) storeIx.set(model, ix); }
+    return !!ix.micro[qn] && storesDeep(ix, qn);
+  }
+
   window.MxGuards = { analyse: analyse, of: of, VERDICT_TEXT: VERDICT_TEXT, stepWord: stepWord, conditionText: conditionText, frontOf: frontOf, refsIn: refsIn,
+    stores: stores, openService: openService,
     serverChecks: serverChecks, stateKind: function (model, entityQn, name, opts) {
       var was = legacyNames; legacyNames = !!(opts && opts.legacyNames);
       try { return stateKind(indexModel(model || {}), entityQn, name); } finally { legacyNames = was; }

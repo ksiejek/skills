@@ -3019,6 +3019,9 @@
                 returnType: dataTypeText(raw.MicroflowReturnType || raw.ReturnType),
                 documentation: str(raw, 'Documentation')
               };
+              // "Exclude from project" in Studio Pro: the document stays in the file and is not deployed. Only said
+              // when true, as a constant says it; the security checks leave such a document out (secrisks.js live).
+              if (raw.Excluded === true) flow.excluded = true;
               if (type === 'Microflows$Microflow') {
                 // Only a microflow has it; a nanoflow runs in the client and
                 // always applies entity access.
@@ -3040,6 +3043,7 @@
                 // What is on it, and where — see readPageStructure.
                 structure: readPageStructure(raw, pageData.named)
               });
+              if (raw.Excluded === true) result.pages[result.pages.length - 1].excluded = true;
             }
           }
         } else if (ownerModule && type === 'Forms$Snippet') {
@@ -3053,6 +3057,7 @@
             // A page that places the snippet can draw it in place.
             parameters: snippetParameters, structure: readPageStructure(raw, snippetData.named)
           });
+          if (raw.Excluded === true) result.snippets[result.snippets.length - 1].excluded = true;
         } else if (ownerModule && (type === 'Rest$PublishedRestService' ||
             type === 'WebServices$PublishedService' || /PublishedODataService/.test(type))) {
           var service = type === 'Rest$PublishedRestService' ? readPublishedRest(raw)
@@ -3061,6 +3066,7 @@
           service.module = ownerModule;
           service.name = raw.Name;
           service.qualifiedName = ownerModule + '.' + raw.Name;
+          if (raw.Excluded === true) service.excluded = true;
           result.publishedServices.push(service);
         } else if (ownerModule && (type === 'ScheduledEvents$ScheduledEvent' || type === 'Queues$Queue')) {
           var config = raw.Config && typeof raw.Config === 'object' ? raw.Config : null;

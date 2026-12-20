@@ -78,13 +78,13 @@
     {
       "id": "service-open",
       "name": "Published service with nothing in front of it",
-      "registers": ["note"],
-      "levels": ["P3"],
+      "registers": ["finding", "note"],
+      "levels": ["P1", "P3"],
       "theme": "access",
       "owasp": "LCNC-SEC-04",
       "riskId": "mx-service-open-<service>",
       "mendix": [],
-      "wrong": "A published REST, OData or web service has no list of allowed module roles and no authentication.",
+      "wrong": "A published REST, OData or web service has no list of allowed module roles, no authentication and no authentication microflow. A finding, P1, when the service belongs to the application’s own modules and one of its REST operations runs a microflow that commits, deletes or calls out, itself or in what it calls: whoever knows the address changes data without signing in. Worth knowing, P3, when its operations only read, for an OData or web service, and for a Marketplace module’s own service (a sign-in callback).",
       "standard": "Every published REST, OData and web service has authentication and names the module roles allowed to call it; a service meant for anyone is published for the anonymous role on purpose, and gives it only what it publishes.",
       "fix": "In the published service's Security settings choose the authentication it needs and select the allowed module roles.",
       "source": { "mendix": [{ "title": "Published REST Service", "url": "https://docs.mendix.com/refguide/published-rest-service/" }, { "title": "Published OData Services", "url": "https://docs.mendix.com/refguide/published-odata-services/" }, { "title": "Published Web Services", "url": "https://docs.mendix.com/refguide/published-web-services/" }], "mxscout": "public/secrisks.js" }
@@ -663,6 +663,20 @@
       "wrong": "A microflow other microflows call, which a page, nanoflow or published URL also calls from the client, commits, deletes or calls out, takes parameters and names no current user: from the browser’s console it runs with whatever arguments the caller gives. With strict mode on it is a lead only when other microflows call it and a page, nanoflow or published URL calls it as well (without that its allowed roles are flow-roles-unused); with strict mode off the browser may call any microflow its roles allow by name, so it is a lead also when only microflows call it or nothing does.",
       "standard": "A microflow the client can call compares what it is handed with $currentUser before it stores or sends; a microflow only other microflows call has no allowed roles, or the app runs with strict mode on.",
       "fix": "Compare what it is handed with $currentUser before it stores or sends, or let the client call a microflow that checks the caller and take every role off Allowed roles of this one.",
+      "source": { "mendix": [{ "title": "Microflows", "url": "https://docs.mendix.com/refguide/microflow/" }, { "title": "Implementing Best Practices for App Security", "url": "https://docs.mendix.com/howto/security/best-practices-security/" }], "mxscout": "public/guards.js" }
+    },
+    {
+      "id": "guard-sub-role-excluded",
+      "name": "A sub-microflow run for a role its allowed roles leave out",
+      "registers": ["lead"],
+      "levels": [],
+      "theme": "access",
+      "owasp": "LCNC-SEC-02",
+      "riskId": "mx-guard-sub-role-excluded-<microflow>-<sub-microflow>",
+      "mendix": [],
+      "wrong": "A microflow the client calls, with Apply entity access off, calls a sub-microflow that commits, deletes or calls out, and the sub-microflow’s allowed roles keep at least one role of the caller that does not administer the application and leave another such role out. Mendix checks a microflow’s allowed roles only when the client calls it, never when a microflow does, so the role left out runs the sub-microflow through the caller. A lead: a decision in the caller that reads the user’s role is not something the check reads.",
+      "standard": "A microflow that calls a sub-microflow some of its own roles must not run decides on the user’s role before the call, or each role has an action of its own; allowed roles on a sub-microflow are not relied on to keep a role out of a call another microflow makes.",
+      "fix": "Put a decision on the user’s role in front of the call so that only the roles the sub-microflow allows reach it, or give each role its own action; if the role is meant to run it, add its module role to the sub-microflow’s allowed roles.",
       "source": { "mendix": [{ "title": "Microflows", "url": "https://docs.mendix.com/refguide/microflow/" }, { "title": "Implementing Best Practices for App Security", "url": "https://docs.mendix.com/howto/security/best-practices-security/" }], "mxscout": "public/guards.js" }
     },
     {
