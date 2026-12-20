@@ -36,6 +36,43 @@
   function label(st) { return st === 'open' && lang() && lang().local() ? _('Open (risk status)') : RS[st] ? _(RS[st]) : st; }
   function filterLabel(f) { return f[0] === 'open' ? label('open') : _(f[1]); }
 
+  // ---------- the KIND of a finding (2026-12-20) ----------
+  // A logic defect is not a security risk: a security risk needs a person doing what they should not be able to; a
+  // logic defect goes wrong by itself in ordinary use; performance is the third. One classification for the Dashboard's
+  // counts (dashboard.js kindOf is this one), the switch above the Risks list and the tag on a row: by the finding's
+  // theme (its pattern), and a secret MxScout found in the model is security whatever its theme says.
+  var KIND_SECURITY = { access: true, secrets: true, privacy: true }, KIND_PERFORMANCE = { performance: true, loops: true };
+  // id, the switch's label (many), the tag's label (one)
+  var KINDS = [['security', N_('Security risks'), N_('Security risk')], ['logic', N_('Logic defects'), N_('Logic defect')], ['performance', N_('Performance'), N_('Performance')]];
+  function kindOf(r) {
+    var th = r && r.theme;
+    if (KIND_SECURITY[th] || /^m:secrets:/.test(String(r && r.key || ''))) return 'security';
+    if (KIND_PERFORMANCE[th]) return 'performance';
+    return 'logic';
+  }
+  function kindLabel(k, many) {
+    var row = KINDS.filter(function (x) { return x[0] === k; })[0];
+    return row ? _(row[many ? 1 : 2]) : k;
+  }
+  // The tag on a row and on the finding itself: security in the danger tint, a logic defect in the warning tint,
+  // performance in the accent tint (docs.css .dx-kd).
+  // text: the label as the reader says it (the exported file's labels are the reader's to translate); else this file's.
+  function kindMark(h, k, cls, text) { return h('span', { class: 'dx-kd ' + k + (cls ? ' ' + cls : ''), text: text || kindLabel(k, false) }); }
+  // The switch above the Risks list: All, Security risks, Logic defects — and Performance only when the project has
+  // such a finding (kit.performance). One pressed at a time, All by default; the counts are the caller's, taken with
+  // every other filter that is on. kit: { h, n: { all, security, logic, performance }, on, set(kind|null), performance,
+  // all?, label?(kind), aria? } — the last three are the reader's own words for it, where it has a language.
+  function kindBar(kit) {
+    var h = kit.h, on = kit.on || null;
+    var items = [[null, kit.all || 'All', kit.n.all]].concat(KINDS.filter(function (x) { return x[0] !== 'performance' || kit.performance || on === 'performance'; })
+      .map(function (x) { return [x[0], kit.label ? kit.label(x[0]) : _(x[1]), kit.n[x[0]] || 0]; }));
+    return h('div', { class: 'dx-rk-kind', role: 'group', 'aria-label': kit.aria || _('Kind') }, items.map(function (x) {
+      var pressed = on === x[0];
+      return h('button', { type: 'button', class: 'dx-rk-kd' + (x[0] ? ' ' + x[0] : '') + (pressed ? ' on' : ''), 'aria-pressed': pressed ? 'true' : 'false', 'data-kind': x[0] || 'all',
+        onclick: function () { kit.set(x[0]); } }, [x[1], h('span', { class: 'dx-fc-n', text: String(x[2]) })]);
+    }));
+  }
+
   // One count of the risks for every screen and the exported file: Overview, the Documentation header, Risks, the Dashboard.
   // Counted are the risks that count after what was decided — data.ai.risks once triage.js apply ran: open, confirmed
   // and reopened. A false positive, an accepted risk, one fixed, verified or no longer reported is decided
@@ -121,5 +158,6 @@
     w();
   }
 
-  window.MxDocsTriage = { RS: RS, RS_GROUP: RS_GROUP, RS_FILTERS: RS_FILTERS, label: label, filterLabel: filterLabel, statusMark: statusMark, originMark: originMark, block: block, statusBar: statusBar, markdown: markdown, tally: tally, tallyLabel: tallyLabel, split: split, fromModel: fromModel };
+  window.MxDocsTriage = { RS: RS, RS_GROUP: RS_GROUP, RS_FILTERS: RS_FILTERS, label: label, filterLabel: filterLabel, statusMark: statusMark, originMark: originMark, block: block, statusBar: statusBar, markdown: markdown, tally: tally, tallyLabel: tallyLabel, split: split, fromModel: fromModel,
+    KINDS: KINDS, kindOf: kindOf, kindLabel: kindLabel, kindMark: kindMark, kindBar: kindBar };
 })();

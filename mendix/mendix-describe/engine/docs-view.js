@@ -247,8 +247,15 @@
       Object.keys(LV).forEach(function (l) { put(LV[l][0]); put(LV[l][1]); });
       Object.keys(PAT).forEach(function (k) { put(PAT[k]); });
       Object.keys(PAT_NOTE).forEach(function (k) { put(PAT_NOTE[k]); });
+      // The kinds of a finding: the switch above the Risks list and the tag on a row (docs-triage.js KINDS).
+      window.MxDocsTriage.KINDS.forEach(function (k) { put(k[1]); put(k[2]); });
+      put('All (kinds of finding)'); put('Kind');
       return out;
     }
+    // A kind as this reader says it — its own language, or the labels an exported file carries. "All" has a key of its
+    // own: the dictionary's "All" is said of other things; with no language it is the English word.
+    function kindName(k, many) { var row = window.MxDocsTriage.KINDS.filter(function (x) { return x[0] === k; })[0]; return row ? _(row[many ? 1 : 2]) : k; }
+    function kindAll() { var t = _('All (kinds of finding)'); return t === 'All (kinds of finding)' ? 'All' : t; }
     var WHERE_KIND = { mf: ['MF', N_('Open flow'), 'microflow'], nf: ['NF', N_('Open flow'), 'nanoflow'], pg: ['PG', N_('Open page'), 'page'], en: ['EN', N_('Open entity'), null], dm: ['EN', N_('Open entity'), null] };
     var LVO = { P1: 0, P2: 1, P3: 2 };
     // Where a risk stands (the risk triage (Developer tools), triage.js), drawn by docs-triage.js: only open and
@@ -1305,7 +1312,7 @@
         // A page's place on another page (a section, a risk, a check) does not follow the reader to a new page.
         if (patch.view !== undefined) { if (patch.view !== st.view) st.sub = null; st.sec = null; }
         // Risks reached from another page start unfiltered, so the finding it names is on the list.
-        if (patch.view === 'risks' && st.view !== 'risks') { rf = { lv: null, th: null, mod: null, q: '', group: rf.group, st: null, or: null }; rkY = 0; }
+        if (patch.view === 'risks' && st.view !== 'risks') { rf = { lv: null, th: null, mod: null, q: '', group: rf.group, st: null, or: null, kd: null }; rkY = 0; }
         // The Security review reached from another page starts unfiltered too.
         if (patch.view === 'security' && st.view !== 'security') { srf.reg = null; srf.cat = null; srf.mod = null; }
         if (patch.view === 'leads' && st.view !== 'leads') { ldf.dec = null; ldf.ck = null; ldf.mod = null; }
@@ -1331,7 +1338,8 @@
 
       // The Risks page's filters (see drawRisks), here because the address restores them.
       // st: the status filter (null is Open), or: whose risks (null both, 'ai', 'person').
-      var rf = { lv: null, th: null, mod: null, q: '', group: 'sev', st: null, or: null };
+      // kd: the kind of finding the list is narrowed to (security, logic, performance; null = all), kept like th.
+      var rf = { lv: null, th: null, mod: null, q: '', group: 'sev', st: null, or: null, kd: null };
       if (opts.riskFilter) Object.keys(opts.riskFilter).forEach(function (k) { rf[k] = opts.riskFilter[k]; });
       // Where the findings list was scrolled: a click on a finding draws the page again, and the
       // list stays where the reader left it (Karol, 2026-10-13: it kept jumping to the bottom).
@@ -1391,7 +1399,8 @@
         if (st.view === 'risks' || st.view === 'quality' || st.view === 'dev' || st.view === 'security' || st.view === 'perf' || st.view === 'codeq' || st.view === 'leads') st.sub = arg;
         if (st.view === 'cases') st.cid = arg ? 'knowledge/' + arg + '.md' : null;
         if (st.view === 'risks') rf = { lv: /^P[123]$/.test(q.lv) ? q.lv : null, th: PAT[q.th] ? q.th : null, mod: q.mod || null, q: q.q || '', group: q.group === 'mod' ? 'mod' : 'sev',
-          st: /^(fixed|verified|fp|gone|all)$/.test(q.st || '') ? q.st : null, or: q.by === 'ai' || q.by === 'person' ? q.by : null };
+          st: /^(fixed|verified|fp|gone|all)$/.test(q.st || '') ? q.st : null, or: q.by === 'ai' || q.by === 'person' ? q.by : null,
+          kd: /^(security|logic|performance)$/.test(q.kd || '') ? q.kd : null };
         if (st.view === 'risks' && arg && !rf.st && riskIndexOf(arg) >= risks.length) rf.st = 'all';
         st.sec = (st.view === 'start' || st.view === 'arch') && q.s ? q.s : null;
       }
@@ -1431,6 +1440,7 @@
           var rq = [];
           if (rf.lv) rq.push('lv=' + rf.lv);
           if (rf.th) rq.push('th=' + rf.th);
+          if (rf.kd) rq.push('kd=' + rf.kd);
           if (rf.mod) rq.push('mod=' + encodeURIComponent(rf.mod));
           if (rf.q) rq.push('q=' + encodeURIComponent(rf.q));
           if (rf.group === 'mod') rq.push('group=mod');
@@ -3171,11 +3181,12 @@
         return h('div', { class: 'dx-rk-g' + (lv || when ? '' : ' mono') }, lv ? [h('span', { class: 'dx-lv ' + lv.toLowerCase(), text: lv }), h('b', { text: name }), h('small', { text: when }), h('span', { class: 'dx-fc-n', text: String(n) })]
           : when ? [h('b', { class: 'mono', text: name }), h('small', { text: when }), h('span', { class: 'dx-fc-n', text: String(n) })] : [h('b', { text: name }), h('span', { class: 'dx-fc-n', text: String(n) })]);
       }
-      // One row of the list: its level, its title (two lines at most) and one muted line under it.
-      function rkRow(to, on, lv, title, meta, extra, onClick) {
+      // One row of the list: its level, its title (two lines at most) and one muted line under it — which a tag (the
+      // kind of a risk) opens, when the row has one.
+      function rkRow(to, on, lv, title, meta, extra, onClick, tag) {
         return ln(to, { class: 'dx-rk-row' + (lv ? '' : ' nolv') + (on ? ' on' : ''), 'aria-current': on ? 'true' : 'false' }, [
           lv ? h('span', { class: 'dx-lv ' + lv.toLowerCase(), text: lv }) : null,
-          h('span', { class: 'dx-rk-t' }, [h('b', null, title), h('small', { text: meta })].concat(extra || []))
+          h('span', { class: 'dx-rk-t' }, [h('b', null, title), tag ? h('span', { class: 'dx-rk-m' }, [tag, h('small', { text: meta })]) : h('small', { text: meta })].concat(extra || []))
         ], onClick);
       }
       // Above the item: the previous and next in the list, where it is in it, and its id.
@@ -3655,7 +3666,8 @@
           var th = r.theme || (D && D.risks && D.risks[i] && D.risks[i][1]) || 'logic';
           // A risk past the counted ones takes its pattern from the file's own list of them (reportdata.js).
           if (!r.theme && i >= risks.length && D && D.triaged && D.triaged[i - risks.length]) th = D.triaged[i - risks.length];
-          return { i: i, r: r, lv: r.level, th: r.logic ? 'brief' : PAT[th] ? th : 'logic', mod: where.length ? where[0].qn.split('.')[0] : RISK_OTHER, where: where,
+          // kd: security risk, logic defect or performance — one classification with the Dashboard (docs-triage.js kindOf).
+          return { i: i, r: r, lv: r.level, th: r.logic ? 'brief' : PAT[th] ? th : 'logic', kd: TRI.kindOf({ theme: th, key: r.key }), mod: where.length ? where[0].qn.split('.')[0] : RISK_OTHER, where: where,
             s: RS[r.status] ? r.status : 'open', or: r.origin === 'person' ? 'person' : r.origin === 'model' || /^mx-/.test(r.id || '') ? 'model' : 'ai',
             text: [r.title, r.detail, r.fix, r.note, r.by].concat(r.where || []).join(' ').toLowerCase() };
         });
@@ -3689,6 +3701,7 @@
         function match(x, skip) {
           if (skip !== 'lv' && rf.lv && x.lv !== rf.lv) return false;
           if (skip !== 'th' && rf.th && x.th !== rf.th) return false;
+          if (skip !== 'kd' && rf.kd && x.kd !== rf.kd) return false;
           if (skip !== 'mod' && rf.mod && x.mod !== rf.mod) return false;
           return !q || x.text.indexOf(q) !== -1;
         }
@@ -3755,8 +3768,9 @@
           : function (a, b) { return LVO[a.lv] - LVO[b.lv] || a.mod.localeCompare(b.mod) || a.i - b.i; });
         // The finding the address names; one the filters hide gives way to the first that is left.
         var want = riskIndexOf(st.sub), cur = shown.filter(function (x) { return x.i === want; })[0] || shown[0] || null;
-        var anyF = !!(rf.lv || rf.th || rf.mod || q);
+        var anyF = !!(rf.lv || rf.th || rf.kd || rf.mod || q);
         var chips = [];
+        if (rf.kd) chips.push([kindName(rf.kd, true), function () { setF({ kd: null }); }]);
         if (rf.lv) chips.push([rf.lv + ' · ' + levelName(rf.lv), function () { setF({ lv: null }); }]);
         if (rf.th) chips.push([patName(rf.th), function () { setF({ th: null }); }]);
         if (rf.mod) chips.push([modLabel(rf.mod), function () { setF({ mod: null }); }]);
@@ -3772,13 +3786,20 @@
           }
           rows.push(rkRow({ view: 'risks', sub: riskId(x.i) }, !!(cur && x.i === cur.i), x.lv, brk(x.r.title),
             modLabel(x.mod) + ' · ' + patName(x.th) + ' · ' + places(x.where.length) + (x.or === 'person' ? ' · ' + _('raised by {0}', [x.r.by || _('a person')]) : ''), [statusMark(x.s)],
-            function () { go({ view: 'risks', sub: riskId(x.i)}); }));
+            function () { go({ view: 'risks', sub: riskId(x.i)}); }, TRI.kindMark(h, x.kd, null, kindName(x.kd, false))));
         });
         // The status filter (risk triage) and whose a risk is: docs-triage.js — also while a filter other than Open is on.
         var statusBar = TRI.statusBar({ h: h, everything: everything, inOrigin: inOrigin, rf: rf, setF: setF, shown: triaged.length || people || (rf.st && rf.st !== 'open'), people: people, agents: agents });
+        // The kind of finding (2026-12-20): one switch over the one list. Its counts follow every other filter that is on
+        // (a facet's rule: its own filter left out); Performance is offered only when the project has such a finding.
+        var kdN = { all: 0, security: 0, logic: 0, performance: 0 };
+        all.forEach(function (x) { if (match(x, 'kd')) { kdN.all++; kdN[x.kd]++; } });
+        var kindBar = TRI.kindBar({ h: h, n: kdN, on: rf.kd, set: function (v) { setF({ kd: v }); }, performance: everything.some(function (x) { return x.kd === 'performance'; }),
+          all: kindAll(), label: function (k) { return kindName(k, true); }, aria: _('Kind') });
         var listCol = h('section', { class: 'dx-rk-list', 'aria-label': _('Findings'), 'data-keep-scroll': 'rk-list' }, [
           statusBar,
           notRisks(),
+          kindBar,
           rkListHead(anyF ? _('{0} of {1}', [shown.length, findings(all.length)]) : findings(all.length),
             h('div', { class: 'dx-seg2', role: 'group', 'aria-label': _('Group by') }, [h('span', { text: _('Group') })].concat([['sev', _('Severity')], ['mod', _('Module')]].map(function (g) {
               var on = (rf.group || 'sev') === g[0];
@@ -3830,6 +3851,7 @@
             h('div', { class: 'dx-rk-head' }, [
               h('div', { class: 'dx-rk-pills' }, [
                 h('span', { class: 'dx-rk-sev ' + cur.lv.toLowerCase() }, [h('b', { class: 'mono', text: cur.lv }), levelName(cur.lv)]),
+                TRI.kindMark(h, cur.kd, 'pill', kindName(cur.kd, false)),
                 h('button', { type: 'button', class: 'dx-rk-pill', text: patName(cur.th), title: _('Show only {0}', [patName(cur.th).toLowerCase()]), onclick: function () { setF({ th: cur.th }); } }),
                 h('button', { type: 'button', class: 'dx-rk-pill mono', text: modLabel(cur.mod), title: _('Show only {0}', [modLabel(cur.mod)]), onclick: function () { setF({ mod: cur.mod }); } }),
                 // Whose it is, when some are a person's or MxScout's own: every risk is an agent's otherwise, as the foot says.
