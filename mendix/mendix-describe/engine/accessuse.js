@@ -366,8 +366,14 @@
       entities.forEach(function (child) {
         var qn = child.qualifiedName;
         if ((visible && !visible.has(qn)) || child.persistable === false) return;
-        var mine = (child.accessRules || []).filter(function (r) { return r && roles[r.moduleRole] && grantsRead(r); });
-        if (!mine.length || mine.some(function (r) { return r.xpathConstraint; })) return;
+        // Access rules add up in Mendix: one rule with no XPath that lets the role read opens every row, whatever the
+        // role's other rules (or the other module roles of the same user role) say. "Everyone reads, you edit your
+        // own" is two such rules; stopping at any rule with an XPath missed it (MXS-416). The narrow rules are kept
+        // only to name them in the finding.
+        var reads = (child.accessRules || []).filter(function (r) { return r && roles[r.moduleRole] && grantsRead(r); });
+        var mine = reads.filter(function (r) { return !r.xpathConstraint; });
+        if (!mine.length) return;
+        var narrow = reads.filter(function (r) { return r.xpathConstraint; });
         // Round 2: the open rule has to give the role something to read — an attribute of the child (its own or one it
         // inherits). An entity with no attributes, which only links others (a wrapper), shows nothing: no item.
         var attrCount = 0;
@@ -407,11 +413,14 @@
           var keeps = typeof window !== 'undefined' && window.MxAccounts && window.MxAccounts.restrictsToUser;
           var up = (parent.accessRules || []).filter(function (r) { return r && roles[r.moduleRole] && grantsRead(r); });
           if (!up.length || !keeps || !up.every(function (r) { return r.xpathConstraint && keeps(r.xpathConstraint); })) return;
-          notInherited.push({ entity: qn, name: child.name, module: child.module, userRole: subject.name,
+          var item = { entity: qn, name: child.name, module: child.module, userRole: subject.name,
             parent: pth.parent, association: pth.via.join(' / '), cascade: pth.cascade,
             moduleRoles: unique(mine.map(function (r) { return r.moduleRole; })),
             parentXPaths: unique(up.map(function (r) { return String(r.xpathConstraint).replace(/\s+/g, ' ').trim(); })),
-            sensitive: sensitiveOf(qn) });
+            sensitive: sensitiveOf(qn) };
+          // Only when there is one, so an entry (and the finding made of it) without a narrow rule stays as it was.
+          if (narrow.length) item.narrowRules = narrow.map(function (r) { return { moduleRole: r.moduleRole, xpath: String(r.xpathConstraint).replace(/\s+/g, ' ').trim() }; });
+          notInherited.push(item);
         });
       });
     });

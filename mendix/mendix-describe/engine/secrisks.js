@@ -1510,7 +1510,10 @@
         // The same dictionary shown only as a value is no lead here either; where the parent's delete takes the child
         // with it, it stays the finding it is.
         if (i.cascade !== true && shownAsValue[i.entity + ' ' + i.userRole]) return;
-        var c = child[i.entity] = child[i.entity] || { entity: i.entity, parents: [], roles: [], xpaths: [], sensitive: i.sensitive || null, cascade: [], via: [] };
+        var c = child[i.entity] = child[i.entity] || { entity: i.entity, parents: [], roles: [], xpaths: [], sensitive: i.sensitive || null, cascade: [], via: [], open: [], narrow: [] };
+        // MXS-416: the role (or another module role of the same user) also holds a narrow rule on the child; both are named.
+        (i.moduleRoles || []).forEach(function (r) { if (c.open.indexOf(r) === -1) c.open.push(r); });
+        (i.narrowRules || []).forEach(function (r) { var k = r.moduleRole + ' ' + r.xpath; if (c.narrow.indexOf(k) === -1) c.narrow.push(k); });
         // Rules 6 (C7): the parents whose delete takes the child with it come first; a reference without it is a lead.
         if (i.cascade === true && c.cascade.indexOf(i.parent) === -1) { c.cascade.push(i.parent); c.via.push(i.association); }
         if (c.parents.indexOf(i.parent) === -1) c.parents.push(i.parent);
@@ -1520,7 +1523,13 @@
       });
       Object.keys(child).sort().forEach(function (k) {
         var c = child[k], who = list(c.roles.sort().map(function (x) { return '"' + x + '"'; })), parent = (c.cascade.length ? c.cascade.slice() : c.parents).sort()[0];
-        var evidence = ['Every rule ' + who + ' hold' + (c.roles.length > 1 ? '' : 's') + ' on ' + parent + ' has an XPath (' + c.xpaths.slice(0, 2).join(' | ') + '); no rule of theirs on ' + c.entity + ' has one.'];
+        // Without a narrow rule on the child every text stays word for word as before (MXS-416): a lead's hash is its
+        // detail, and a changed text would mark the decisions people made on it out of date.
+        var narrow = c.narrow.sort().map(function (k) { var at = k.indexOf(' '); return k.slice(0, at) + ' (' + k.slice(at + 1) + ')'; });
+        var both = narrow.length ? ' The rule of ' + list(c.open.sort()) + ' on ' + c.entity + ' has no XPath; the rule of ' + narrow.slice(0, 2).join(' and of ') +
+          ' has one, but Mendix adds access rules up, so the open rule lets them read every row and the narrow one does not help.' : '';
+        var evidence = ['Every rule ' + who + ' hold' + (c.roles.length > 1 ? '' : 's') + ' on ' + parent + ' has an XPath (' + c.xpaths.slice(0, 2).join(' | ') + '); ' +
+          (narrow.length ? 'on ' + c.entity + ' they hold a rule with none.' + both : 'no rule of theirs on ' + c.entity + ' has one.')];
         if (c.cascade.length) evidence.push('Deleting a ' + shortQn(parent) + ' deletes its ' + shortQn(c.entity) + ' objects too (' + c.via[c.cascade.indexOf(parent)] + '): the child belongs to it.');
         else evidence.push('Nothing in the model says a ' + shortQn(c.entity) + ' belongs to its ' + shortQn(parent) + ': the association does not delete it with the parent, so it may only point at it.');
         if (c.sensitive) evidence.push('And ' + shortQn(c.entity) + ': ' + c.sensitive + '.');
@@ -1528,13 +1537,14 @@
         // one more such association; otherwise a lead for the skill (rules 6, C7).
         add('access-not-inherited', c.entity, c.cascade.length ? 'finding' : 'lead', 'P2', 'access',
           c.entity + ' is read in full while ' + parent + ' is kept to the role’s own rows',
-          who + ' read every row of ' + c.entity + ' — the rule has no XPath — while every rule they hold on ' + parent +
+          who + ' read every row of ' + c.entity + ' — the rule has no XPath' + (narrow.length ? ', and a second rule with one does not narrow it' : '') + ' — while every rule they hold on ' + parent +
           ', which it belongs to, keeps the rows to their own (' + c.xpaths.slice(0, 2).join(' | ') + '). The row filter stops at the parent, so everything hanging off somebody else’s ' +
-          shortQn(parent) + ' is open: the same data, one association away.' + (c.sensitive ? ' And ' + shortQn(c.entity) + ': ' + c.sensitive + '.' : '') +
+          shortQn(parent) + ' is open: the same data, one association away.' + both + (c.sensitive ? ' And ' + shortQn(c.entity) + ': ' + c.sensitive + '.' : '') +
           '\nScenario: ' + who + ' may fetch every ' + shortQn(c.entity) + ' in the database and read, through it, what ' + shortQn(parent) + ' keeps from them.' +
           '\nEffect: ' + (c.sensitive ? 'Files and values of other people’s records are readable.' : 'Rows of other people’s records are readable.') +
           '\nEvidence: ' + evidence.join(' '),
-          'Give the rule on ' + c.entity + ' an XPath that follows the association to ' + parent + ' and repeats its constraint, so the child is as narrow as its parent.',
+          (narrow.length ? 'Give the open rule on ' + c.entity + ' an XPath that follows the association to ' + parent + ' and repeats its constraint (or take its read rights away and keep the narrow rule), so the child is as narrow as its parent.'
+            : 'Give the rule on ' + c.entity + ' an XPath that follows the association to ' + parent + ' and repeats its constraint, so the child is as narrow as its parent.'),
           [c.entity, parent], null, { confidence: 'confirmed', evidence: evidence, rank: c.sensitive ? 1 : 2,
             scenario: who + ' may fetch every ' + shortQn(c.entity) + ' in the database and read, through it, what ' + shortQn(parent) + ' keeps from them.',
             impact: c.sensitive ? 'Files and values of other people’s records are readable.' : 'Rows of other people’s records are readable.' });
