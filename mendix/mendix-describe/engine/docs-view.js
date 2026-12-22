@@ -2358,6 +2358,8 @@
             var k = flowKey(qn, SEG_OF[kind]);
             if (k) go({ view: 'refs', key: k, seg: seg === 'all' ? 'all' : data.flows[k].kind });
           },
+          // A target of the "Go to" menu the model of this file does not have is greyed.
+          canOpenRef: function (kind, qn) { return kind === 'entity' ? !!data.entities[qn] : !!flowKey(qn, SEG_OF[kind]); },
           actions: function () { return opts.hash ? [copyLink()] : []; }
         })]));
       }
@@ -3740,26 +3742,8 @@
           return fcMods(wide ? _('Modules') : _('Where they gather'), list2, rf.mod, function (v) { setF({ mod: v }); }, wide);
         }
 
-        // ---- what is not a risk (layout A): the other lists, one link each, and the leads behind one grey line ----
-        function notRisks() {
-          var links = [[_('Performance'), PERF.length, { view: 'perf' }], [_('Code quality'), CODEQ.length, { view: 'codeq' }], [_('Personal data'), PRIV.length, null, 'gdpr'],
-            [_('Cleanup · on Security review'), sec ? sec.counts.cleanup || 0 : 0, sec ? { view: 'security', sub: 'cleanup' } : null]].filter(function (x) { return x[1]; });
-          var nav = links.length ? h('div', { class: 'dx-nr-links' }, [h('span', { class: 'dx-cap', text: _('Not risks — on their own pages') })].concat(links.map(function (x) {
-            var kids = [h('span', { text: x[0] }), h('span', { class: 'dx-fc-n', text: String(x[1]) }), navIcon('arrow', 12)];
-            // Personal data is MxScout's own screen, not a page of this reader: a link only where MxScout can open it.
-            if (x[3]) return opts.route ? h('button', { type: 'button', class: 'dx-nr-link', onclick: function () { opts.route({ view: x[3] }); } }, kids) : h('span', { class: 'dx-nr-link off' }, kids);
-            return ln(x[2], { class: 'dx-nr-link' }, kids);
-          }))) : null;
-          if (!LEADS.length) return nav;
-          // The leads have a page of their own (2026-11-15: opened here, hundreds of them read badly); the grey line leads there.
-          var line = ln({ view: 'leads' }, { class: 'dx-ld-line' }, [
-            h('span', { class: 'dx-ld-q', 'aria-hidden': 'true', text: '?' }),
-            h('span', { class: 'dx-ld-t' }, [h('b', { text: countOf(LEADS.length, ['{0} lead for the risk skill — not a risk.', '{0} leads for the risk skill — not risks.'], ['{0} trop dla skilla ryzyk — nie ryzyko.', '{0} tropy dla skilla ryzyk — nie ryzyka.', '{0} tropów dla skilla ryzyk — nie ryzyka.'], ['{0} Hinweis für den Risiko-Skill — kein Risiko.', '{0} Hinweise für den Risiko-Skill — keine Risiken.']) }),
-              h('small', { text: _('Computed from the model, not proven; not counted above.') })]),
-            h('span', { class: 'dx-ld-tog' }, [_('Open the leads'), ' ', navIcon('arrow', 12)])
-          ]);
-          return h('div', { class: 'dx-nr' }, [nav, line]);
-        }
+        // 2026-12-21 (Karol): no block "Not risks — on their own pages" and no leads line above the list: Performance, Code quality,
+        // Personal data, Cleanup and the Leads each have their own entry in the menu.
 
         // ---- the list ----
         var shown = all.filter(function (x) { return match(x, null); });
@@ -3798,7 +3782,6 @@
           all: kindAll(), label: function (k) { return kindName(k, true); }, aria: _('Kind') });
         var listCol = h('section', { class: 'dx-rk-list', 'aria-label': _('Findings'), 'data-keep-scroll': 'rk-list' }, [
           statusBar,
-          notRisks(),
           kindBar,
           rkListHead(anyF ? _('{0} of {1}', [shown.length, findings(all.length)]) : findings(all.length),
             h('div', { class: 'dx-seg2', role: 'group', 'aria-label': _('Group by') }, [h('span', { text: _('Group') })].concat([['sev', _('Severity')], ['mod', _('Module')]].map(function (g) {
