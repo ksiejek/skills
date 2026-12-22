@@ -2,11 +2,13 @@
 
 <!-- Made by tools/build-standards.js from standards.json — edit that file, then run the script. -->
 
-What MxScout finds wrong in a Mendix model, turned into how to build it right. Every security check MxScout runs (public/secrisks.js, and the mendix-describe skill's check-security.js, which runs the same file) has one entry here, under the check's own id: the risks it reports carry that id in theirs ('mx-' + the check's id + '-' + what it is about). Each entry says what is wrong, the standard to build by, how to fix a model that already has it, Mendix's own code where Mendix has one, and where it comes from. Two more parts hold standards no check of MxScout's reaches: what an agent judges by the risk levels (risk-levels.md), and Mendix's naming conventions. Edit standards.json; standards.md is made from it by tools/build-standards.js, and the test suite fails when a check has no entry here.
+What MxScout finds wrong in a Mendix model, turned into how to build it right. Every security check MxScout runs (public/secrisks.js, and the mendix-describe skill's check-security.js, which runs the same file) has one entry here, under the check's own id: the risks it reports carry that id in theirs ('mx-' + the check's id + '-' + what it is about). Each entry says what is wrong, the standard to build by, how to fix a model that already has it, Mendix's own code where Mendix has one, and where it comes from. A part of its own ('core') holds the leads only Mx Core gives (engines/risks/coreleads.js). Two more hold standards no check reaches: what an agent judges by the risk levels (risk-levels.md), and Mendix's naming conventions. An id that was merged into another entry or removed is in 'aliases': the id that holds it now, or null when it is no standard any more. Edit standards.json; standards.md is made from it by tools/build-standards.js, and the test suite fails when a check has no entry here.
 
 **How to use it.** Refining a story that changes the model: name the standards it touches by id (for example 'anon', 'scope-write', 'conv-microflow-prefix'), and build to them. Fixing a risk MxScout reported: the part of its id after 'mx-' and before the subject is the entry to read.
 
-Three parts: **Checked by MxScout** (58 standards, one per check, under the check’s id), **Judged by an agent** (9, no check) and **Conventions** (7, no check).
+Four parts: **Checked by MxScout** (66 standards, one per check, under the check’s id), **Checked by Mx Core** (8, leads only `mxcore risks` gives), **Judged by an agent** (8, no check) and **Conventions** (7, no check).
+
+**Old ids.** A risk, a decision or a story may still carry them: `guard-same-entity` → `object-swap` · `access-rule` → no standard any more · `logic-note` → `shape-error-handler` · `judged-commit-in-loop` → `perf-commit-in-loop`.
 
 ## Checked by MxScout
 
@@ -23,7 +25,6 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 | `accounts` | User accounts | P1, P2, P3 | LCNC-SEC-01 | — |
 | `guard-page-hides` | Hidden on the page, not checked in the flow | — | LCNC-SEC-02 | — |
 | `guard-bypass-xpath` | Microflow retrieves past the role’s XPath | P1, P2 | LCNC-SEC-02 | — |
-| `guard-same-entity` | Two objects of the same entity from the client | — | LCNC-SEC-02 | — |
 | `scope-write` | Written wider than edited | — | LCNC-SEC-02 | — |
 | `scope-delete` | Deleted wider than the Delete buttons | — | LCNC-SEC-02 | — |
 | `scope-note` | Write scope | — | LCNC-SEC-02 | — |
@@ -33,19 +34,28 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 | `access-fails` | May run it, may not do what it does | — | LCNC-SEC-05 | — |
 | `access-finds-nothing` | May run it, finds nothing | — | LCNC-SEC-05 | — |
 | `access-past` | Does for a role what its rules do not allow | P3 | LCNC-SEC-02 | — |
-| `access-rule` | Access rule MxScout cannot follow | — | LCNC-SEC-02 | — |
 | `guard-escalation` | Writes past the role’s own access rules | — | LCNC-SEC-02 | — |
 | `guard-role-wider` | Callable by more roles than any page offers it to | — | LCNC-SEC-02 | — |
 | `service-op-unscoped` | Service operation that trusts the key in the request | — | LCNC-SEC-02 | — |
 | `access-not-inherited` | Read in full while its parent is narrowed | P2 | LCNC-SEC-03 | — |
 | `secret-attribute` | An attribute whose name says it holds a secret | — | LCNC-SEC-08 | — |
-| `logic-note` | What the drawing says about the logic | — | LCNC-SEC-05 | — |
 | `secret-constant` | Constant the browser receives that looks like a secret | P1, P2 | LCNC-SEC-08 | — |
 | `constant-note` | Constants | P3 | LCNC-SEC-08 | — |
 | `advisory` | Known security advisory | P3 | LCNC-SEC-07 | — |
 | `market-admin` | Administrative role of a Marketplace module on a user role | — | LCNC-SEC-02 | — |
 | `market-unused` | Marketplace module the app does not use | — | LCNC-SEC-07 | — |
 | `market-role-unused` | Marketplace module role that grants nothing | P3 | LCNC-SEC-02 | — |
+| `perf-retrieve-in-loop` | Database retrieve inside a loop | P2 | none | — |
+| `perf-commit-in-loop` | Commit inside a loop | P2 | none | — |
+| `perf-delete-in-loop` | Delete inside a loop | P2 | none | — |
+| `perf-call-in-loop` | Microflow that queries or commits, called per item | P3 | none | — |
+| `perf-no-index` | Attribute filtered on with no index | P2, P3 | none | — |
+| `perf-heavy-page` | Page with many data sources | P2, P3 | none | — |
+| `perf-row-query` | Query started by every row of a list | P2, P3 | none | — |
+| `perf-xpath` | XPath an index cannot serve | P3 | none | — |
+| `perf-calculated` | Calculated attribute | P2, P3 | none | — |
+| `perf-view-entity` | A view entity could answer it in one query | P3 | none | — |
+| `perf-held-objects` | Temporary objects the browser keeps | P2 | none | — |
 | `perf-retrieve-all` | Whole list retrieved for one object or a length | P3 | none | — |
 | `shape-flow-size` | Microflow too large to read | P3 | none | — |
 | `shape-error-handler` | Service or Java call with no error handler | P2, P3 | none | — |
@@ -137,7 +147,7 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 
 **What is wrong.** A published REST, OData or web service has no list of allowed module roles, no authentication and no authentication microflow. A finding, P1, when the service belongs to the application’s own modules and one of its REST operations runs a microflow that commits, deletes or calls out, itself or in what it calls: whoever knows the address changes data without signing in. Worth knowing, P3, when its operations only read, for an OData or web service, and for a Marketplace module’s own service (a sign-in callback).
 
-**Build it this way.** Every published REST, OData and web service has authentication and names the module roles allowed to call it; a service meant for anyone is published for the anonymous role on purpose, and gives it only what it publishes.
+**Build it this way.** Every published REST, OData and web service has authentication and names the module roles allowed to call it. A REST service takes an OIDC access token first (the authentication microflow of the OIDC module); with no identity provider, an API key checked in one authentication microflow that returns a technical user, not in each operation. A service meant for anyone is published for the anonymous role on purpose, and gives it only what it publishes.
 
 **Fix an existing model.** In the published service's Security settings choose the authentication it needs and select the allowed module roles.
 
@@ -211,18 +221,6 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 **Fix an existing model.** Give the Retrieve in the microflow the XPath of the role's own access rule, or let the microflow apply entity access.
 
 **Source.** [Retrieve](https://docs.mendix.com/refguide/retrieve/) · [XPath Constraints](https://docs.mendix.com/refguide/xpath-constraints/) · MxScout `public/guards.js`
-
-### `guard-same-entity` — Two objects of the same entity from the client
-
-*switched off · access · LCNC-SEC-02 · no Mendix code · risk id `mx-guard-same-entity-<microflow>`*
-
-**What is wrong.** Switched off in rules 6: two object parameters of one entity on a flow the client calls. Two parameters of the same entity say nothing about a missing check — none the review of a real application read was real — so MxScout no longer reports it, and a decision about its old id is closed as withdrawn by the rules.
-
-**Build it this way.** When a microflow takes more than one object from the client, it checks that they belong together (the same owner, or one associated to the other) before it changes either.
-
-**Fix an existing model.** Check in the microflow that the two objects belong together, the same owner or one associated to the other, before it changes either.
-
-**Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · MxScout `public/guards.js`
 
 ### `scope-write` — Written wider than edited
 
@@ -332,18 +330,6 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 
 **Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · MxScout `public/accessuse.js`
 
-### `access-rule` — Access rule MxScout cannot follow
-
-*not checked · access · LCNC-SEC-02 · no Mendix code · not a risk: said as not checked*
-
-**What is wrong.** An access rule's XPath goes through the System module and keeps going: MxScout cannot follow it, so the rule is said to be not checked, not to be wrong.
-
-**Build it this way.** Keep access rule XPaths readable: to the current user through [%CurrentUser%] or System.owner, and otherwise through associations of the app's own modules, not through System members and beyond.
-
-**Fix an existing model.** Nothing is wrong by this alone: check the rule in the running app as each role, or rewrite the path through an association of the app's own.
-
-**Source.** [XPath Constraints](https://docs.mendix.com/refguide/xpath-constraints/) · MxScout `public/accessrule.js`
-
 ### `guard-escalation` — Writes past the role’s own access rules
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-guard-escalation-<microflow>-<entity>-<step>-<why>`*
@@ -404,23 +390,11 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 
 **Source.** [Access Rules](https://docs.mendix.com/refguide/access-rules/) · [Encryption](https://docs.mendix.com/appstore/modules/encryption/) · [Implementing Best Practices for App Security](https://docs.mendix.com/howto/security/best-practices-security/) · MxScout `public/secrisks.js`
 
-### `logic-note` — What the drawing says about the logic
-
-*code quality list (not a risk) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-logic-note-<kind>`*
-
-**What is wrong.** Three things a flow’s drawing shows, each said once with its flows as places. A commit or a delete inside a loop: a failure half way through leaves half the work stored and half not, and nothing undoes what already did (P2, to verify — a short list, or a run nobody minds repeating, makes it harmless). A REST call with no error handler on it: when the far side is slow, down or answers with an error, the flow carries on as though it had answered, and whatever it stores afterwards is stored on nothing (P2). A scheduled event switched off: whatever it was for does not happen, and nothing in the application says so (P3).
-
-**Build it this way.** A loop collects what it works on and commits the list once after it, or the whole run rolls back together. Every REST call has an error handler — Custom with an error event, or a path that says the call failed — and the flow decides there what it does without an answer. A scheduled event either runs or is deleted; one switched off is a promise nobody keeps.
-
-**Fix an existing model.** Move the commit out of the loop and commit the list after it, or wrap the loop so a failure rolls the whole run back. Give each REST call an error handler and a path for the failure. Switch on each scheduled event the application needs, and delete the ones it does not.
-
-**Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · [Error Handling in Microflows](https://docs.mendix.com/refguide/error-handling-in-microflows/) · [Call REST Service](https://docs.mendix.com/refguide/call-rest-action/) · [Scheduled Events](https://docs.mendix.com/refguide/scheduled-events/) · MxScout `public/guards.js`
-
 ### `secret-constant` — Constant the browser receives that looks like a secret
 
 *finding or lead (not a risk: for the risk skill) · P1 or P2 · secrets · LCNC-SEC-08 · no Mendix code · risk id `mx-secret-constant-<module-constant>`, triage key `m:secrets:<Module.Constant>`*
 
-**What is wrong.** A constant with Expose to client on has a name or a default value that looks like a key, a password or a token: every browser of the app receives its value. P1 when its default value looks like a secret (or its name is itself shaped like a key); one only its name calls a secret is to verify (P2) — what value an environment gives it is not in the model.
+**What is wrong.** A constant with Expose to client on has a name or a default value that looks like a key, a password or a token: every browser of the app receives its value. P1 when its default value looks like a secret (or its name is itself shaped like a key); one only its name calls a secret is a lead — what value an environment gives it is not in the model. The same check, with the subject “defaults” and P2, lists the constants not sent to the browser whose name says secret and whose default value is filled in: whoever reads the model or its repository has the value.
 
 **Build it this way.** A secret (an API key, a password, a token, a client secret) is never in a constant with Expose to client, and never a default value in the model: it is in a constant that is not exposed, with no default, set per environment, and read only in microflows.
 
@@ -488,6 +462,138 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 
 **Source.** [User Roles](https://docs.mendix.com/refguide/user-roles/) · MxScout `public/marketplace.js`
 
+### `perf-retrieve-in-loop` — Database retrieve inside a loop
+
+*finding · P2 · performance · none · no Mendix code · risk id `mx-perf-retrieve-in-loop-<flow>`*
+
+**What is wrong.** A flow retrieves from the database inside a loop: one query for every item, and in a nanoflow one call from the browser for each.
+
+**Build it this way.** What a loop needs is retrieved once before it, in one query for the whole list, and looked up in memory inside the loop (Find by attribute or by association).
+
+**Fix an existing model.** Move the retrieve in front of the loop with an XPath that takes the whole list, and replace it inside the loop by a list operation on what it returned.
+
+**Source.** [Retrieve](https://docs.mendix.com/refguide/retrieve/) · [Loop](https://docs.mendix.com/refguide/loop/) · MxScout `public/perfrisks.js`
+
+### `perf-commit-in-loop` — Commit inside a loop
+
+*finding · P2 · loops · none · no Mendix code · risk id `mx-perf-commit-in-loop-<flow>`*
+
+**What is wrong.** A flow commits one object at a time inside a loop: a write and its event handlers for every item, and a failure half way through leaves part of the work stored when the error is caught.
+
+**Build it this way.** Inside a loop, change objects without committing and add them to a list; commit the list once, after the loop. A run too long for one transaction is cut into batches on purpose, each batch committed as a list.
+
+**Fix an existing model.** Set Commit to No inside the loop, add each object to a list, and commit that list once after the loop.
+
+**Source.** [Committing Objects](https://docs.mendix.com/refguide/committing-objects/) · [Loop](https://docs.mendix.com/refguide/loop/) · MxScout `public/perfrisks.js`
+
+### `perf-delete-in-loop` — Delete inside a loop
+
+*finding · P2 · loops · none · no Mendix code · risk id `mx-perf-delete-in-loop-<flow>`*
+
+**What is wrong.** A flow deletes one object at a time inside a loop: a delete, its event handlers and the delete behaviour of its associations for every item.
+
+**Build it this way.** Objects to delete are collected in a list (or retrieved in one query) and the list is deleted once, after the loop.
+
+**Fix an existing model.** Add each object to a list inside the loop and delete the list after it, or replace the loop by one retrieve and one delete of the list.
+
+**Source.** [Loop](https://docs.mendix.com/refguide/loop/) · MxScout `public/perfrisks.js`
+
+### `perf-call-in-loop` — Microflow that queries or commits, called per item
+
+*finding · P3 · performance · none · no Mendix code · risk id `mx-perf-call-in-loop-<flow>`*
+
+**What is wrong.** A loop calls a microflow that itself reads from the database or commits, so that happens once for every item. Whether it matters depends on how long the list gets, which the model does not show.
+
+**Build it this way.** A sub-microflow used from a loop takes the whole list, or gets what it needs handed over; it neither queries nor commits per item.
+
+**Fix an existing model.** Give the called microflow the list instead of one item, or retrieve once before the loop and pass the result in.
+
+**Source.** [Loop](https://docs.mendix.com/refguide/loop/) · MxScout `public/perfrisks.js`
+
+### `perf-no-index` — Attribute filtered on with no index
+
+*finding · P2 or P3 · performance · none · no Mendix code · risk id `mx-perf-no-index-<entity>-<attribute>`*
+
+**What is wrong.** XPath constraints compare an attribute and no index of its entity starts with it, so the database reads the whole table. P2 when three places or more filter on it, P3 for one or two; it matters once the table holds thousands of rows.
+
+**Build it this way.** An attribute that lists, retrieves or access rules filter or sort on has an index that starts with it; attributes always filtered together share one index, the most selective first. A small table and one written far more than it is read need none.
+
+**Fix an existing model.** Add the index in the domain model: the entity, Indexes, the attribute first.
+
+**Source.** [Indexes](https://docs.mendix.com/refguide/indexes/) · MxScout `public/perfrisks.js`
+
+### `perf-heavy-page` — Page with many data sources
+
+*finding · P2 or P3 · performance · none · no Mendix code · risk id `mx-perf-heavy-page-<page>`*
+
+**What is wrong.** A page, with its snippets, asks the server for data many times when it opens: 12 widgets with a data source of their own or more is P2, 8 to 11 is P3.
+
+**Build it this way.** A page opens with fewer than eight data sources: what is not needed at once is in a tab that loads when opened or on a page of its own, and widgets that show the same data share one source.
+
+**Fix an existing model.** Move secondary parts into tabs or pages of their own, and feed several widgets from one data view.
+
+**Source.** [Data Sources](https://docs.mendix.com/refguide/data-sources/) · MxScout `public/perfrisks.js`
+
+### `perf-row-query` — Query started by every row of a list
+
+*finding · P2 or P3 · performance · none · no Mendix code · risk id `mx-perf-row-query-<page>`*
+
+**What is wrong.** A widget inside a list’s row has a data source of its own, so every row shown runs it once: P2 for a database, microflow or nanoflow source, P3 over an association.
+
+**Build it this way.** A list shows what its own data source returns: attributes over an association in a column, or a view entity that joins the two. A row never calls a microflow for its data.
+
+**Fix an existing model.** Replace the inner data view by columns over the association, or point the list at a view entity that joins both.
+
+**Source.** [Data Sources](https://docs.mendix.com/refguide/data-sources/) · [View Entities](https://docs.mendix.com/refguide/view-entities/) · MxScout `public/perfrisks.js`
+
+### `perf-xpath` — XPath an index cannot serve
+
+*finding · P3 · performance · none · no Mendix code · risk id `mx-perf-xpath-<place>-<entity>`*
+
+**What is wrong.** A constraint the database cannot answer from an index: contains() on a text, not(), or a long path over associations. On a small table nobody notices; on a large one this query is the slow part.
+
+**Build it this way.** A constraint compares a stored, indexed attribute with a value: starts-with() instead of contains() where the search allows it, a positive condition instead of not(), and at most a short path over associations.
+
+**Fix an existing model.** Rewrite the constraint to a comparison on an indexed attribute, or copy the attribute it reaches onto the entity.
+
+**Source.** [XPath Constraints](https://docs.mendix.com/refguide/xpath-constraints/) · [Indexes](https://docs.mendix.com/refguide/indexes/) · MxScout `public/perfrisks.js`
+
+### `perf-calculated` — Calculated attribute
+
+*finding · P2 or P3 · performance · none · no Mendix code · risk id `mx-perf-calculated-<entity>-<attribute>`*
+
+**What is wrong.** An attribute calculated by a microflow runs it for every object retrieved, in every list, whether the value is shown or not: P2 when a list shows it or the microflow reads the database, P3 otherwise.
+
+**Build it this way.** A value many places show is stored and kept up to date by the flow that changes what it depends on, or worked out in a view entity; a calculated attribute is for one that must be exact at every read and is cheap to work out.
+
+**Fix an existing model.** Store the attribute and set it where its inputs change, or take it from a view entity on the page that needs it.
+
+**Source.** [Attributes](https://docs.mendix.com/refguide/attributes/) · [View Entities](https://docs.mendix.com/refguide/view-entities/) · MxScout `public/perfrisks.js`
+
+### `perf-view-entity` — A view entity could answer it in one query
+
+*finding · P3 · performance · none · no Mendix code · risk id `mx-perf-view-entity-<place>-<entity>`*
+
+**What is wrong.** A proposal, not a defect: a count, a sum or a joined value worked out per item or per row that one OQL query would give at once. The finding carries that query.
+
+**Build it this way.** Totals per parent and lists that join two entities come from a view entity, not from a retrieve per item.
+
+**Fix an existing model.** Create the view entity from the OQL the finding gives, check it in the editor, and read it once before the loop or show it on the page directly.
+
+**Source.** [View Entities](https://docs.mendix.com/refguide/view-entities/) · [OQL](https://docs.mendix.com/refguide/oql/) · MxScout `public/perfrisks.js`
+
+### `perf-held-objects` — Temporary objects the browser keeps
+
+*finding · P2 · performance · none · no Mendix code · risk id `mx-perf-held-objects-<entity>`*
+
+**What is wrong.** Pages create non-persistable objects associated to the session or the user, and no flow clears them: the browser keeps everything connected to those two, so the page grows slower until it is reloaded.
+
+**Build it this way.** A non-persistable object is associated to the session or the user only when it has to outlive the page; the flow that is done with it deletes it or calls the clean-up action.
+
+**Fix an existing model.** Call JS_ClearUnusedObjects (nanoflow) or JA_DeleteNonPersistable (microflow) at the end of the flow that is done with the objects, or drop the association to the session or the user.
+
+**Source.** [Persistability](https://docs.mendix.com/refguide/persistability/) · MxScout `public/perfrisks.js`
+
 ### `perf-retrieve-all` — Whole list retrieved for one object or a length
 
 *finding · P3 · performance · none · no Mendix code · risk id `mx-perf-retrieve-all-<flow>-<list>`*
@@ -516,7 +622,7 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 
 *finding · P2 or P3 · silent · none · no Mendix code · risk id `mx-shape-error-handler-<flow>`*
 
-**What is wrong.** A REST, web service or XML import or export call (P2), or a Java action call (P3), whose error handling is left on the default: when it fails the whole flow ends with an error and nobody is told in a useful way.
+**What is wrong.** A REST, web service or external action call (P2), or a Java action call (P3), whose error handling is left on the default: when it fails the whole flow ends with an error and nobody is told in a useful way. The security check says the same of a REST call under its old id, logic-note.
 
 **Build it this way.** Every call to a REST, OData or web service has a custom error handler that logs the error and ends the flow in a known way, telling the user when one waits; no call is left to fail silently. The same for a Java action that can fail.
 
@@ -528,7 +634,7 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 
 *finding · P3 · naming · none · no Mendix code · risk id `mx-naming-prefix-<module>-<kind>`*
 
-**What is wrong.** A microflow with a prefix Mendix's list does not have (SEED_ for a start-up seed, which is ASU_ or SUB_), or an enumeration, snippet, mapping or JSON structure without ENUM_, SNIP_, IMM_, EXM_ or JSON_. A prefix the project's own conventions give is accepted.
+**What is wrong.** A microflow with a prefix neither Mendix's list nor ours has (SEED_ for a start-up seed, which is a data migration, DM_), or an enumeration, snippet, mapping or JSON structure without ENUM_, SNIP_, IMM_, EXM_ or JSON_. A prefix the project's own conventions give is accepted.
 
 **Build it this way.** A document's prefix comes from how it is used (conv-microflow-prefix, conv-other-prefix) or from the project's own naming standard, which wins over Mendix's: an invented prefix is a finding, and so is a document that lacks the prefix its kind has.
 
@@ -776,6 +882,117 @@ Three parts: **Checked by MxScout** (58 standards, one per check, under the chec
 
 **Source.** [Workflows](https://docs.mendix.com/refguide/workflows/) · [User Task](https://docs.mendix.com/refguide/user-task/) · MxScout `public/secrisks.js` — MXS-315; the workflow security rules learnt building a test application (CRAFT-151).
 
+## Checked by Mx Core
+
+Leads worked out by `engines/risks/coreleads.js`, in `security.leads` of `mxcore risks`. MxScout’s own checks do not give them; the risk skill confirms or drops each one like any other lead.
+
+| Id | Check | Level | OWASP | Mendix |
+|---|---|---|---|---|
+| `object-swap` | Object swapped by the client | P1, P2, P3 | LCNC-SEC-02 | — |
+| `flow-client-flag` | Decision on a permission the caller can set | — | LCNC-SEC-02 | — |
+| `flow-or-caller` | Permission condition true without the caller | — | LCNC-SEC-02 | — |
+| `delete-cascade` | Delete that takes records the role may not delete | — | LCNC-SEC-02 | — |
+| `copy-wider` | Protected text copied to where every row is read | — | LCNC-SEC-03 | — |
+| `mail-client-address` | Mail address taken from the client | — | LCNC-SEC-01 | — |
+| `role-name-unknown` | User role that does not exist, named in the logic | — | LCNC-SEC-05 | — |
+| `upload-no-limit` | Upload that takes any file | — | LCNC-SEC-06 | — |
+
+### `object-swap` — Object swapped by the client
+
+*lead (not a risk: for the risk skill) · P1 or P2 or P3 · access · LCNC-SEC-02 · no Mendix code · risk id `mx-object-swap-<microflow>`*
+
+**What is wrong.** A microflow takes objects from the client and works on whichever the caller hands over. P3 when the role may see or change the swapped object anyway; P1 or P2 when the swap does something the role’s own rules do not allow, or widens its access. The engine gives a lead for the case it can read: two objects linked by an association, one of them stored or deleted, and nothing in the flow that uses the association. A swap past the role’s rules is guard-escalation’s, one of an account guard-account-param’s.
+
+**Build it this way.** A microflow that stores or deletes what the client hands over checks, before it does, that the caller may do it to that very object, and that two objects belong together: it retrieves one over the association from the other, or compares them.
+
+**Fix an existing model.** Take one object from the client and retrieve the other over the association; where both must come from the client, compare them in a decision before anything is stored.
+
+**Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · [App Security](https://docs.mendix.com/refguide/app-security/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-client-flag` — Decision on a permission the caller can set
+
+*lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-flow-client-flag-<microflow>`*
+
+**What is wrong.** A microflow without entity access stores, deletes or sends behind a decision that reads a permission-like member (CanApprove, IsAdmin) of an object the client hands over, and a role that may call it may also write that member: the caller sets the answer itself.
+
+**Build it this way.** What a person may do is worked out in the microflow, from the signed-in user and stored records, at the moment it is needed; a flag on an object that came from the client only decides what the page shows.
+
+**Fix an existing model.** Replace the member in the decision by a check of the signed-in user (a role, the owner, the team), or retrieve the object again from the database and take the write right on the member away.
+
+**Source.** [Module Security](https://docs.mendix.com/refguide/module-security/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-or-caller` — Permission condition true without the caller
+
+*lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-flow-or-caller-<microflow>`*
+
+**What is wrong.** A condition names the signed-in user in one part and is also true through an “or” part that reads a member the caller may write: whoever sets that member passes without being the right person.
+
+**Build it this way.** Every part of a permission condition joined with “or” depends on the caller, or on a state the caller cannot set.
+
+**Fix an existing model.** Take the part that does not depend on the caller out of the “or”, or join it with “and”; read a state again from the database before the decision.
+
+**Source.** [Decision](https://docs.mendix.com/refguide/decision/) · Mx Core `engines/risks/coreleads.js`
+
+### `delete-cascade` — Delete that takes records the role may not delete
+
+*lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-delete-cascade-<entity>`*
+
+**What is wrong.** A role may delete a record and has no right to delete the records that refer to it, but the association deletes them with it: history, time records or files disappear by a right nobody gave.
+
+**Build it this way.** An association deletes the child with the parent only where the child has no value of its own; where it does, the delete is refused while children exist, or the parent is closed instead of deleted.
+
+**Fix an existing model.** Set the delete behaviour to “Delete … object only if it has no associated … object” or keep the children, or take the delete right on the parent away from the role.
+
+**Source.** [Association Properties](https://docs.mendix.com/refguide/association-properties/) · Mx Core `engines/risks/coreleads.js`
+
+### `copy-wider` — Protected text copied to where every row is read
+
+*lead (not a risk: for the risk skill) · access · LCNC-SEC-03 · no Mendix code · risk id `mx-copy-wider-<source>-<target>`*
+
+**What is wrong.** A microflow copies free text from an entity a role reads only under an XPath into one the same role reads without a restriction (a log, a mail, a notification): the restriction no longer protects the text.
+
+**Build it this way.** A copy is as protected as its source: the target entity has the same row restriction, or it holds a reference to the record and not its text.
+
+**Fix an existing model.** Give the target entity the source’s XPath, or store the association instead of the text.
+
+**Source.** [Module Security](https://docs.mendix.com/refguide/module-security/) · Mx Core `engines/risks/coreleads.js`
+
+### `mail-client-address` — Mail address taken from the client
+
+*lead (not a risk: for the risk skill) · access · LCNC-SEC-01 · no Mendix code · risk id `mx-mail-client-address-<microflow>`*
+
+**What is wrong.** A microflow a role may call sets the sender or a recipient of a mail from a text parameter or an in-memory object: the caller sends the application’s mail to, or in the name of, anybody.
+
+**Build it this way.** The sender comes from the server’s settings and the recipients from stored records the caller may write to; an address a person types is checked against them or against the allowed domain.
+
+**Fix an existing model.** Hand the microflow the record (the customer, the user) and read the address from it, or check the typed address before the mail is made.
+
+**Source.** [Email Connector](https://docs.mendix.com/appstore/modules/email-connector/) · Mx Core `engines/risks/coreleads.js`
+
+### `role-name-unknown` — User role that does not exist, named in the logic
+
+*lead (not a risk: for the risk skill) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-role-name-unknown-<role>`*
+
+**What is wrong.** An expression or an XPath compares with a user role App Security does not have (renamed or removed): the comparison is never true, so a check never lets anybody through or a branch never runs.
+
+**Build it this way.** A user role is named in one place (a constant, a sub-microflow that answers the question) and the name is changed there when the role is renamed.
+
+**Fix an existing model.** Use the name of the role that exists, or take the branch out.
+
+**Source.** [User Roles](https://docs.mendix.com/refguide/user-roles/) · Mx Core `engines/risks/coreleads.js`
+
+### `upload-no-limit` — Upload that takes any file
+
+*lead (not a risk: for the risk skill) · access · LCNC-SEC-06 · no Mendix code · risk id `mx-upload-no-limit-<module>`*
+
+**What is wrong.** A file manager on a page a business role opens has no list of allowed extensions, or no maximum size: whatever is uploaded is served to whoever may read the file.
+
+**Build it this way.** Every upload names its allowed extensions and a maximum size, and a before-commit microflow checks the type again: the widget’s limits are the browser’s.
+
+**Fix an existing model.** Fill in Allowed file extensions and the maximum size on the widget, and add the check to the entity’s before-commit microflow.
+
+**Source.** [File Manager](https://docs.mendix.com/refguide/file-manager/) · Mx Core `engines/risks/coreleads.js`
+
 ## Judged by an agent — no check
 
 What a rule cannot see, an agent judges by `risk-levels.md`; the standard to build by is the same kind of sentence. No check of MxScout’s reports these.
@@ -788,11 +1005,11 @@ A risk is ranked by what the model proves, not by what it suggests. A P1 names w
 
 **Source.** MxScout `skills/mendix-describe/reference/risk-levels.md`
 
-### `judged-secret-in-model` — A secret written into the model
+### `judged-secret-in-model` — A secret written into an expression or a header
 
 *no check · P1 · secrets*
 
-No password, token or API key is a constant's default value or a literal in an expression; secrets are set per environment.
+No password, token or API key is a literal in an expression, a request header or a mapping; secrets are set per environment. A default value of a constant is secret-constant's.
 
 **Source.** MxScout `skills/mendix-describe/reference/risk-levels.md`
 
@@ -801,14 +1018,6 @@ No password, token or API key is a constant's default value or a literal in an e
 *no check · P1 · delete*
 
 A microflow that deletes or changes many objects checks who may do it and what the objects belong to before it starts, and deletes only what it was meant for.
-
-**Source.** MxScout `skills/mendix-describe/reference/risk-levels.md`
-
-### `judged-commit-in-loop` — Commit inside a loop
-
-*no check · P2 · loops*
-
-Inside a loop, change objects and add them to a list; commit the list once, after the loop.
 
 **Source.** MxScout `skills/mendix-describe/reference/risk-levels.md`
 
@@ -822,9 +1031,9 @@ What a page validates is validated again in the microflow that saves the object,
 
 ### `judged-scheduled-event` — Depends on a switched-off scheduled event
 
-*no check · P2 · schedule*
+*no check · note · schedule*
 
-A process that depends on a scheduled event says so in the event's documentation, and whether the event runs is set and checked per environment.
+A process that depends on a scheduled event says so in the event's documentation. “Enabled” in the model counts only when the application is started from Studio Pro: whether the event runs is set and checked per environment, so an event switched off in the model is a line to check there, not a risk.
 
 **Source.** MxScout `skills/mendix-describe/reference/risk-levels.md`
 
@@ -892,7 +1101,7 @@ Documents are grouped in folders by process and its steps, and by entity for wha
 
 *no check*
 
-A microflow is named {PREFIX}_{Entity}_{Operation} (ACT_Vendor_StartWorkflow): ACT_ for a button or menu item, SUB_ for a sub-microflow, DS_ for a data source, VAL_ for validation, OCH_ / OEN_ / OLE_ for on change, enter and leave, BCO_ / ACO_ / BCR_ / ACR_ / BDE_ / ADE_ / BRO_ / ARO_ for entity events, CAL_ for a calculated attribute, SCE_ for a scheduled event, ASU_ / BSD_ / HCH_ for what after startup, before shutdown and the health check call, CWS_ / CRS_ / PWS_ / PRS_ / POS_ for integrations, WFA_ / WFS_ / WFC_ for workflows, TEST_ or UT_ for unit tests; a microflow that fits none has no prefix.
+A microflow is named {PREFIX}_{Entity}_{Operation} (ACT_Vendor_StartWorkflow): ACT_ for a button or menu item, SUB_ for a sub-microflow, DS_ for a data source, VAL_ for validation, OCH_ / OEN_ / OLE_ for on change, enter and leave, BCO_ / ACO_ / BCR_ / ACR_ / BDE_ / ADE_ / BRO_ / ARO_ for entity events, CAL_ for a calculated attribute, SCE_ for a scheduled event, three prefixes of our own that Mendix's list does not have (DM_ for a data migration that runs once at start, DM_YYYYMMDD_…, QUE_ for a task in a task queue, MCP_ for a tool of an MCP server), ASU_ / BSD_ / HCH_ for what after startup, before shutdown and the health check call, CWS_ / CRS_ / PWS_ / PRS_ / POS_ for integrations, WFA_ / WFS_ / WFC_ for workflows, TEST_ or UT_ for unit tests; a microflow that fits none has no prefix.
 
 **Source.** [Naming Convention Best Practices](https://docs.mendix.com/refguide/naming-convention-best-practices/)
 
@@ -908,6 +1117,6 @@ A page ends in its purpose: _Overview, _New, _Edit, _NewEdit, _View, _Select, _M
 
 *no check*
 
-Enumerations start with ENUM_ (ENUM_ShippingStatus), snippets with SNIP_, layouts with their device (Responsive_, Phone_, Popup_ …), and integration documents with IMM_, EXM_, XSD_ and JSON_.
+Enumerations start with ENUM_ (ENUM_ShippingStatus), snippets with SNIP_, layouts with their device (Responsive_, Phone_, Popup_ …), and integration documents with IMM_, EXM_, XSD_ and JSON_. Ours, beside Mendix's: constants with CONST_ (unless the application names them all without a prefix), task queues with QUE_, Java actions with JA_ and JavaScript actions with JS_; no check looks for these four.
 
 **Source.** [Naming Convention Best Practices](https://docs.mendix.com/refguide/naming-convention-best-practices/)

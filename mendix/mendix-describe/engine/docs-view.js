@@ -2358,8 +2358,6 @@
             var k = flowKey(qn, SEG_OF[kind]);
             if (k) go({ view: 'refs', key: k, seg: seg === 'all' ? 'all' : data.flows[k].kind });
           },
-          // A target of the "Go to" menu the model of this file does not have is greyed.
-          canOpenRef: function (kind, qn) { return kind === 'entity' ? !!data.entities[qn] : !!flowKey(qn, SEG_OF[kind]); },
           actions: function () { return opts.hash ? [copyLink()] : []; }
         })]));
       }
