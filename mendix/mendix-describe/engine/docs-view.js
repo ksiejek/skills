@@ -526,6 +526,18 @@
           return [n.name, n.group || '—', into.length && from.length ? '↔ ' + cg.app.name : into.length ? '→ ' + cg.app.name : from.length ? cg.app.name + ' →' : '—', [l && l.label, n.note].filter(Boolean).join(' · ')];
         }));
       }
+      // No agent drew the context: what comes in and goes out, read from the model (docs-data.js integrationsOf).
+      var IG = !cg && data.integrations;
+      if (IG && (IG.published.length || IG.calls.length)) {
+        w('### What comes in and what goes out'); w();
+        w('Read from the model: ' + plural(IG.published.length, 'service', 'services') + ' it publishes, ' + plural(IG.calls.length, 'service', 'services') + ' its flows call. Who calls a published service, and what stands behind an address kept in a constant, the model does not say.'); w();
+        var KIN = { REST: 'REST', 'web service': 'SOAP', OData: 'OData' };
+        table(['Service', 'Kind', 'Direction', 'Details'], IG.published.map(function (x) {
+          return [x.name, KIN[x.kind] || String(x.kind || '?'), '→ ' + data.project, [x.path ? '/' + String(x.path).replace(/^\//, '') : null, x.auth.length ? 'sign-in: ' + x.auth.join(', ') : 'no sign-in'].filter(Boolean).join(' · ')];
+        }).concat(IG.calls.map(function (c) {
+          return [c.target, c.kind, data.project + ' →', c.flows.length ? 'called from ' + c.flows.join(', ') : 'external entities: ' + c.labels.join(', ')];
+        })));
+      }
       if (procs.length) {
         w('### What it does'); w();
         procs.forEach(function (p, i) { w((i + 1) + '. **' + esc(p.name) + '**' + (p.summary ? ' — ' + esc(p.summary) : '') + ' (' + plural(p.steps.length, 'step', 'steps') + ' · ' + plural(p.flows.length, 'flow', 'flows') + ')'); });
@@ -2358,6 +2370,8 @@
             var k = flowKey(qn, SEG_OF[kind]);
             if (k) go({ view: 'refs', key: k, seg: seg === 'all' ? 'all' : data.flows[k].kind });
           },
+          // A target of the "Go to" menu the model of this file does not have is greyed.
+          canOpenRef: function (kind, qn) { return kind === 'entity' ? !!data.entities[qn] : !!flowKey(qn, SEG_OF[kind]); },
           actions: function () { return opts.hash ? [copyLink()] : []; }
         })]));
       }
@@ -3472,7 +3486,8 @@
       function drawArch() {
         var D = derived(), A = D && D.arch;
         var secs = [];
-        if (c4 && c4.context && contextGroups(c4.context)) secs.push(['context', _('Context')]);
+        var own = !(c4 && c4.context && contextGroups(c4.context)) ? modelContext() : null;
+        if ((c4 && c4.context && contextGroups(c4.context)) || own) secs.push(['context', _('Context')]);
         secs.push(['runtime', _('Runtime')]);
         if (A && A.order.length > 1) secs.push(['modules', _('Modules')]);
         if (A && A.roles.length) secs.push(['roles', _('Roles')]);
@@ -3488,8 +3503,16 @@
         }
         var doc = h('div', { class: 'dx-ar' });
 
+        // 1 · context read from the model, when no agent drew one: who signs in and what calls the published services on
+        // the left, what the app's flows call on the right; the table says which flows (Karol, 2026-12-21).
+        if (own) {
+          doc.appendChild(section('context', _('Context'), _('What comes into {0} and what goes out of it, read from the model: {1} it publishes and {2} its flows call. Who calls a published service, and what stands behind an address kept in a constant, the model does not say.', [app, count(own.ins, 'service', 'services'), count(own.outs, 'service', 'services')]), [
+            contextDiagram(own.cx, false, _('Mendix app')),
+            h('div', { class: 'dx-ar-table ctx own' }, [h('div', { class: 'dx-ar-tr head' }, [_('Service'), _('Kind'), _('Direction'), _('Details')].map(function (x) { return h('span', { text: x }); }))].concat(own.rows))
+          ]));
+        }
         // 1 · context: the overview's picture with the nodes' notes, and the partners as a table
-        if (secs[0][0] === 'context') {
+        if (secs[0][0] === 'context' && !own) {
           var cx = contextGroups(c4.context), appNode = cx.app;
           var rows = [];
           c4.context.nodes.forEach(function (n) {
@@ -3536,6 +3559,41 @@
           h('ol', { class: 'dx-ar-open' }, c4.open.map(function (x, i) { return h('li', null, [h('span', { class: 'mono', text: pad2(i + 1) }), h('span', { text: x })]); }))]));
         main.appendChild(doc);
         if (st.sec) { var want = st.sec; requestFrame(function () { toSection(want); }); }
+      }
+
+      // The first level of the architecture from the model alone (docs-data.js integrationsOf), in the shape
+      // contextGroups gives, so contextDiagram draws it: people and published services in, the systems called out.
+      function modelContext() {
+        var I = data.integrations;
+        if (!I || (!I.published.length && !I.calls.length)) return null;
+        // One card a side (Karol, 2026-12-21: "co wchodzi, co ucieka"): what comes in on the left, what goes out on the
+        // right, the kind on each line; a card holds at most MAX, the table under the picture holds them all.
+        var MAX = 10;
+        function chips(list) { return list.length > MAX ? list.slice(0, MAX - 1).concat([{ name: _('+{0} more', [list.length - MAX + 1]), via: _('in the table below') }]) : list; }
+        function flowsText(fl) { return fl.length ? _('called from {0}', [fl.slice(0, 2).join(', ') + (fl.length > 2 ? ' ' + _('+{0} more', [fl.length - 2]) : '')]) : ''; }
+        function pathOf(p) { return p ? '/' + String(p).replace(/^\//, '') : null; }
+        var names = (data.modules || []).map(function (m) { return m.name; });
+        var sso = ['SAML20', 'OIDC', 'OidcSSO', 'SSO'].filter(function (m) { return names.indexOf(m) !== -1; })[0];
+        var KIND_IN = { REST: 'REST', 'web service': 'SOAP', OData: 'OData', 'published REST service': 'REST', 'published OData service': 'OData' };
+        var ins = [], outs = [], rows = [];
+        var roles = (data.roles || []).length;
+        if (roles) ins.push({ name: _('Users'), via: [count(roles, 'user role', 'user roles'), sso ? _('sign-in through {0}', [sso]) : null].filter(Boolean).join(' · ') });
+        I.published.forEach(function (s) {
+          var k = KIND_IN[s.kind] || String(s.kind || '?').toUpperCase();
+          ins.push({ name: s.name, via: [k, pathOf(s.path), s.auth.join(', ')].filter(Boolean).join(' · ') });
+          rows.push(h('div', { class: 'dx-ar-tr' }, [h('b', { class: 'mono', text: s.name }), h('span', null, [kindTag(k)]), h('span', { class: 'mono dx-ar-dir', text: '→ ' + data.project }),
+            h('span', { class: 'dx-q-muted ink', text: [pathOf(s.path), s.auth.length ? _('sign-in: {0}', [s.auth.join(', ')]) : _('no sign-in'), s.ops ? count(s.ops, 'operation', 'operations') : null].filter(Boolean).join(' · ') })]));
+        });
+        I.calls.forEach(function (c) {
+          outs.push({ name: c.target, via: [c.kind, c.flows.length ? flowsText(c.flows) : count(c.labels.length, 'external entity', 'external entities')].join(' · ') });
+          rows.push(h('div', { class: 'dx-ar-tr' }, [h('b', { class: 'mono', text: c.target }), h('span', null, [kindTag(c.kind)]), h('span', { class: 'mono dx-ar-dir out', text: data.project + ' →' }),
+            h('span', { class: 'dx-q-muted ink', text: c.flows.length ? _('called from {0}', [c.flows.join(', ')]) : _('external entities: {0}', [c.labels.join(', ')]) })]));
+        });
+        var left = ins.length ? [{ name: _('Comes in'), verb: _('calls in'), nodes: chips(ins) }] : [];
+        var right = outs.length ? [{ name: _('Goes out'), verb: _('calls'), nodes: chips(outs) }] : [];
+        var sched = (data.scheduled || []).filter(function (x) { return x.enabled; }).length;
+        var appNode = { name: data.project, note: [count((data.modules || []).filter(function (m) { return !m.marketplace; }).length, 'own module', 'own modules'), sched ? count(sched, 'scheduled event switched on', 'scheduled events switched on') : null].filter(Boolean).join(' · ') };
+        return { ins: I.published.length, outs: I.calls.length, rows: rows, cx: { app: appNode, groups: left.concat(right), systems: I.calls.length, top: [], left: left, right: right } };
       }
 
       // The runtime laid out by kind (Karol, 2026-10-13): people, and systems that only call in, on the

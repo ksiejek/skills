@@ -583,6 +583,7 @@
       roles: (model.userRoles || []).map(function (r) { return { name: r.name, moduleRoles: r.moduleRoles || [] }; }),
       scheduled: automation.map(function (a) { return { name: a.qualifiedName, microflow: a.microflow, schedule: a.schedule || null, enabled: !!a.enabled }; }),
       services: (model.publishedServices || []).map(function (s) { return { name: s.qualifiedName || s.name, kind: s.kind || null }; }),
+      integrations: integrationsOf(model),
       quality: { unreached: unreached, disabled: disabled },
       // Risks MxScout works out from the model itself, each with a fixed id, so the triage holds across
       // loads: the constants the browser receives that look like a secret (constants.js), and what slows the app
@@ -729,6 +730,39 @@
 
   // → [{ name, market: { version, catalogued, about, link, used, usedText, roles: [{ name, moduleRole, admin, may, userRoles, entities,
   //   creates, deletes, flows, pages, unused }], advisories: [cve], findings, notes } }] — small, as it rides in the exported file.
+  // What comes into the app and what goes out of it, read from the model alone (Karol, 2026-12-21: the first level of the
+  // architecture without an agent): the services it publishes, with their path and sign-in; and what its flows call —
+  // a web service it imported (SOAP), a REST address (grouped by its base: a constant such as @General.SoaSMSUrl or a
+  // host), a consumed REST or OData service — each with the flows that call it; and the external entities, by service.
+  // Who calls a published service, and what stands behind a constant's URL, the model does not say.
+  function integrationsOf(model) {
+    var published = (model.publishedServices || []).map(function (s) {
+      return { name: s.qualifiedName || s.name, kind: s.kind || null, path: s.path || null, auth: (s.authentication || []).slice(), ops: (s.exposes || []).length };
+    });
+    var calls = {}, order = [];
+    function add(kind, target, flow, label) {
+      if (!target) return;
+      var k = kind + '|' + target, c = calls[k];
+      if (!c) { c = calls[k] = { kind: kind, target: target, flows: [], labels: [] }; order.push(k); }
+      if (flow && c.flows.indexOf(flow) === -1) c.flows.push(flow);
+      if (label && c.labels.indexOf(label) === -1) c.labels.push(label);
+    }
+    (model.microflows || []).concat(model.nanoflows || []).forEach(function (f) {
+      ((f.graph && f.graph.nodes) || []).forEach(function (n) {
+        if (!n || n.disabled) return;
+        if (n.action === 'CallWebServiceAction') add('SOAP', n.ref || String(n.title || '').split('.')[0] || null, f.qualifiedName, n.title);
+        else if (n.action === 'RestCallAction') { var r = restParts(n.title); add('REST', r ? (r.base || r.url) : null, f.qualifiedName, r && r.method); }
+        else if (n.action === 'RestOperationCallAction') add('REST', n.ref || n.title || null, f.qualifiedName, n.title);
+        else if (n.action === 'CallExternalAction') add('OData', n.ref || n.title || null, f.qualifiedName, n.title);
+      });
+    });
+    (model.entities || []).forEach(function (en) {
+      var ext = en.externalEntity;
+      if (ext) add(/odata/i.test(String(ext.source || '')) || !ext.source ? 'OData' : String(ext.source), ext.service || 'external', null, en.qualifiedName);
+    });
+    return { published: published, calls: order.map(function (k) { return calls[k]; }) };
+  }
+
   function marketOf(model) {
     var M = window.MxMarketplace, res = M.of(model), adv = {};
     if (window.MxAdvisories) window.MxAdvisories.of(model).modules.forEach(function (m) { adv[m.name] = m.matches.map(function (x) { return x.cve; }); });
@@ -761,5 +795,5 @@
     return [(v.branch ? v.branch + ' @ ' : '') + v.short, v.date ? v.date.slice(0, 10) : null, v.message].filter(Boolean).join(' · ');
   }
 
-  window.MxDocsData = { versionOf: versionOf, versionText: versionText, build: build, workflow: workflow, flowEntry: flowEntry, pageEntry: pageEntry };
+  window.MxDocsData = { versionOf: versionOf, versionText: versionText, integrationsOf: integrationsOf, build: build, workflow: workflow, flowEntry: flowEntry, pageEntry: pageEntry };
 })();

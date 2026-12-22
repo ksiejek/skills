@@ -2092,7 +2092,8 @@
       var kind = f['$Type'] === 'Microflows$AnnotationFlow' ? 'annotation'
         : f['$Type'] === 'Microflows$SequenceFlow' ? 'sequence'
           : String(f['$Type']).replace(/^.*\$/, '');
-      var one = payload(f.CaseValues)[0];
+      // Mendix 10 and later write a branch's values as a list (CaseValues); 9.x writes the one value itself (NewCaseValue).
+      var one = payload(f.CaseValues)[0] || (f.NewCaseValue && typeof f.NewCaseValue === 'object' ? f.NewCaseValue : null);
       var caseType = one && one['$Type'] ? String(one['$Type']) : null;
       var line = f.Line && typeof f.Line === 'object' ? f.Line : null;
       return {
