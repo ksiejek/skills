@@ -1464,8 +1464,16 @@
       }
       function writeHash() {
         var h2 = hashOf(st);
-        if (location.hash !== h2) history.pushState(null, '', h2);
+        if (location.hash !== h2) { var tr = trailEnter(true); history.pushState(hstate(tr), '', h2); }
       }
+      // The trail (trail.js) numbers every history entry the file makes: the Back button and the names of the last places.
+      function hstate(n) { var T = window.MxTrail; return T ? { mxtr: n || T.id() } : null; }
+      function trailName() {
+        var q = st.view === 'domain' ? st.entity : st.view === 'refs' ? st.key : null;
+        if (q) return String(q).slice(String(q).lastIndexOf('.') + 1);
+        return titleEl.textContent || '';
+      }
+      function trailEnter(push) { var T = window.MxTrail; return T ? T.enter(push, trailName()) : null; }
       // A way to another page. In the file it is a real link to that page's
       // address, so it can be opened in a new tab or copied; in MxScout's own
       // previews, which have no addresses, a button. Either way a click goes
@@ -1489,7 +1497,15 @@
       // A risk's address: its place in the file's list, counted from 1 (redesign spec 17).
       function riskId(i) { var n = String((allRisks[i] && allRisks[i].no) || i + 1); return 'R-' + (n.length < 3 ? ('00' + n).slice(-3) : n); }
       function riskModule(r) { var w = (r.where || [])[0]; return w ? String(w).split('|')[0].split('.')[0] : ''; }
-      if (opts.hash) { readHash(); window.addEventListener('popstate', function () { readHash(); draw(); }); }
+      if (opts.hash) {
+        readHash();
+        window.addEventListener('popstate', function () {
+          var T = window.MxTrail, s0 = history.state;
+          if (T) T.arrive(s0 && s0.mxtr, trailName());
+          readHash(); draw();
+          if (T) history.replaceState(hstate(trailEnter(false)), ''); // an entry from before the trail's start gets a number now
+        });
+      }
 
       // ---------- search everything (spec 10 [LUKA]; Karol, 2026-10-13: a dialog, names and text) ----------
       // Ctrl K or the field in the sidebar opens a dialog over the page. Names
@@ -1653,7 +1669,14 @@
         main.setAttribute('data-keep-scroll', 'dx-main|' + place);
         list.setAttribute('data-keep-scroll', 'dx-list|' + (opts.only || (opts.preview ? 'preview' : 'file')) + '|' + st.view + '|' + (st.view === 'assist' ? st.akind || '' : ''));
         root.classList.toggle('no-list', st.view === 'refs' || st.view === 'domain' || st.view === 'start' || st.view === 'quality' || st.view === 'risks' || st.view === 'cases' || st.view === 'dev' || st.view === 'arch' || st.view === 'security' || st.view === 'perf' || st.view === 'codeq' || st.view === 'leads');
+        var T = window.MxTrail;
+        if (T) T.view(null);
         DRAW[st.view]();
+        if (T && opts.hash) {
+          // The first draw numbers the page the file was opened on; every draw gives the page its name in the trail.
+          if (T.id() == null) history.replaceState(hstate(trailEnter(false)), ''); else trailEnter(false);
+          main.insertBefore(T.bar(), main.firstChild);
+        }
         putScrolls(root, kept);
       }
       // A page's own controls: in the file, in the header beside its title. Embedded in MxScout,
@@ -1827,7 +1850,7 @@
         var tocLinks = {};
         var toc = h('aside', { class: 'dx-toc', 'aria-label': _('On this page') }, [
           h('div', { class: 'dx-toc-l' }, [h('span', { class: 'dx-cap', text: _('On this page') })].concat(secs.map(function (x) {
-            tocLinks[x.id] = ln({ view: 'start', sec: x.id }, { class: 'dx-toc-a' }, x.label, function () { st.sec = x.id; if (opts.hash) history.replaceState(null, '', hashOf(st)); toSection(x.id); });
+            tocLinks[x.id] = ln({ view: 'start', sec: x.id }, { class: 'dx-toc-a' }, x.label, function () { st.sec = x.id; if (opts.hash) history.replaceState(hstate(), '', hashOf(st)); toSection(x.id); });
             return tocLinks[x.id];
           }))),
           opts.only ? null : h('div', { class: 'dx-toc-file' }, [h('b', { text: _('This file') }), h('span', { text: _('One HTML file. It opens in any browser, offline, with no password. A Markdown copy with the same content reads well in AI tools.') }), opts.preview ? null : mdButton()])
@@ -2125,7 +2148,7 @@
           window.MxWorkflowDiagram.view(w, { step: st.wstep, link: workflowLink, onStep: function (no) {
             // A step picked is a place on the page: the address follows it, nothing is drawn again.
             st.wstep = no;
-            if (opts.hash) { var to = hashOf(st); if (location.hash !== to) history.replaceState(null, '', to); }
+            if (opts.hash) { var to = hashOf(st); if (location.hash !== to) history.replaceState(hstate(), '', to); }
             if (opts.onState) opts.onState(st);
           } })
         ]);
@@ -2354,11 +2377,13 @@
           items.length + ' ' + nouns[seg] + ' in ' + Object.keys(mods2).length + ' modules, ' + (seg === 'page' ? 'with who may open each and from where' : 'each drawn from the model'));
         main.appendChild(h('div', { class: 'xe mf dx-flows' }, [window.MxFlowView.screen({ items: items, entry: S.entry, model: S.model, risks: S.risks, desc: S.desc }, fu, {
           noun: { all: 'flows and pages', microflow: 'microflows', nanoflow: 'nanoflows', page: 'pages' }[seg],
-          kindTags: seg === 'all', empty: 'This model has none.',
+          kindTags: seg === 'all', empty: 'This model has none.', noTrail: !!opts.hash,
+          // Going back to a place: the view (Workflow or Modeler) is kept by the screen, the address holds the step.
+          restoreView: function (u) { st.step = u.step || null; st.trace = u.trace || null; st.mode = u.mode || null; },
           rerender: function () {
             var moved = fu.key !== st.key;
             st.key = fu.key; st.module = fu.module; st.step = fu.step; st.trace = fu.trace; st.mode = fu.mode || null;
-            if (opts.hash) { var to = hashOf(st); if (location.hash !== to) history[moved ? 'pushState' : 'replaceState'](null, '', to); }
+            if (opts.hash) { var to = hashOf(st); if (location.hash !== to) { var tr = trailEnter(moved); history[moved ? 'pushState' : 'replaceState'](hstate(tr), '', to); } }
             if (opts.onState) opts.onState(st);
             draw();
           },
@@ -3494,7 +3519,7 @@
         if (c4 && c4.open && c4.open.length) secs.push(['open', _('Open questions')]);
         setTitle(_('Architecture'), c4 ? _('The C4 model adapted to Mendix. An agent drew the context and the runtime from the model; module links and roles are read from the model.') : _('What the application runs, how its modules lean on one another, and who may reach them — read from the model.'));
         tools(h('nav', { class: 'dx-seg2 dx-anchors', 'aria-label': _('On this page') }, secs.map(function (x, i) {
-          return ln({ view: 'arch', sec: x[0] }, { class: 'dx-anchor' }, [h('span', { class: 'mono', text: String(i + 1) }), x[1]], function () { st.sec = x[0]; if (opts.hash) history.replaceState(null, '', hashOf(st)); toSection(x[0]); });
+          return ln({ view: 'arch', sec: x[0] }, { class: 'dx-anchor' }, [h('span', { class: 'mono', text: String(i + 1) }), x[1]], function () { st.sec = x[0]; if (opts.hash) history.replaceState(hstate(), '', hashOf(st)); toSection(x[0]); });
         })), function (n) { main.appendChild(h('div', { class: 'dx-page-tools' }, [n])); });
         var app = data.project;
         function section(id, title, sub, body) {
@@ -3636,7 +3661,7 @@
         order.forEach(function (a) { order.forEach(function (b) { if (a !== b && val(a, b)) { linkN++; usedByN[b] = (usedByN[b] || 0) + 1; if (val(b, a) && a < b) mutualN++; } }); });
         var top = order.slice().sort(function (a, b) { return (usedByN[b] || 0) - (usedByN[a] || 0); })[0];
         var sel = order.indexOf(st.amod) !== -1 ? st.amod : (order.indexOf(st.module) !== -1 ? st.module : top);
-        function pick(name) { return function () { st.amod = name; if (opts.hash) history.replaceState(null, '', hashOf(st)); var y = main.scrollTop; draw(); main.scrollTop = y; }; }
+        function pick(name) { return function () { st.amod = name; if (opts.hash) history.replaceState(hstate(), '', hashOf(st)); var y = main.scrollTop; draw(); main.scrollTop = y; }; }
         var table = h('div', { class: 'dx-dsm', role: 'table', 'aria-label': _('Module dependency matrix') }, [
           h('div', { class: 'dx-dsm-r head', role: 'row' }, [h('span', { class: 'dx-dsm-corner' })].concat(order.map(function (b) { return h('span', { class: 'dx-dsm-ch mono' + (b === sel ? ' on' : ''), role: 'columnheader', text: b }); })))
         ].concat(order.map(function (a, i) {
@@ -3678,7 +3703,7 @@
         var anon = roles.filter(function (r) { return /^anonymous$/i.test(r.n); })[0];
         var admin = roles.filter(function (r) { return /^administrator$/i.test(r.n); })[0];
         var sel = roles.filter(function (r) { return r.n === st.arole; })[0] || anon || roles[0];
-        function pick(name) { return function () { st.arole = name; if (opts.hash) history.replaceState(null, '', hashOf(st)); var y = main.scrollTop; draw(); main.scrollTop = y; }; }
+        function pick(name) { return function () { st.arole = name; if (opts.hash) history.replaceState(hstate(), '', hashOf(st)); var y = main.scrollTop; draw(); main.scrollTop = y; }; }
         var note = [];
         if (anon) { var am = Object.keys(anon.own); note.push(am.length ? _('Anonymous users, who are not signed in, carry module roles in {0}: {1}.', [count(am.length, 'module', 'modules'), am.length > 1 ? am.slice(0, -1).join(', ') + ' ' + _('and') + ' ' + am[am.length - 1] : am[0]]) : _('Anonymous users, who are not signed in, carry no module role in these modules.')); }
         if (admin) note.push(_('{0} reaches {1} of {2}.', [admin.n, Object.keys(admin.own).length, mods.length]));
@@ -3933,7 +3958,7 @@
         var search = h('input', { type: 'text', class: 'dx-rk-q dx-dv-q', placeholder: _('Filter, e.g. a word, ACT_, a module'), value: st.dq || '', 'aria-label': _('Filter') });
         search.addEventListener('input', function () {
           st.dq = search.value; var at = search.selectionStart;
-          if (opts.hash) history.replaceState(null, '', hashOf(st));
+          if (opts.hash) history.replaceState(hstate(), '', hashOf(st));
           draw();
           var again = root.querySelector('.dx-dv-q'); if (again) { again.focus(); try { again.setSelectionRange(at, at); } catch (e) { /* fine */ } }
         });
@@ -3947,7 +3972,7 @@
         items.forEach(function (it) { if (!matchQ(it)) return; (it.mods.length ? it.mods : [DEV_ALL]).forEach(function (m) { counts[m] = (counts[m] || 0) + 1; }); });
         var mod = st.dmod || null;
         var shown = items.filter(function (it) { return matchQ(it) && (!mod || (mod === DEV_ALL ? !it.mods.length : it.mods.indexOf(mod) !== -1)); });
-        function setD(patch) { Object.keys(patch).forEach(function (k) { st[k] = patch[k]; }); if (opts.hash) history.replaceState(null, '', hashOf(st)); draw(); }
+        function setD(patch) { Object.keys(patch).forEach(function (k) { st[k] = patch[k]; }); if (opts.hash) history.replaceState(hstate(), '', hashOf(st)); draw(); }
 
         var tabsBar = h('div', { class: 'dx-dv-tabs', role: 'tablist' }, [['where', _('Where things are'), X.where.length, _('Questions a newcomer asks')], ['conv', _('Naming'), X.conv.length, _('How names are built here')], ['pit', _('Before you change'), X.pit.length, _('What breaks easily')]].map(function (b) {
           var on = tab === b[0];

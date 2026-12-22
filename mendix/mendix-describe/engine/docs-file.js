@@ -15,7 +15,7 @@
   'use strict';
 
   // In this order: tokens.css first (its fonts are inlined by the caller, see fontsIn), docs.css last.
-  var SHEETS = ['tokens.css', 'explorer.css', 'flowgraph.css', 'studioview.css', 'pagepreview.css', 'microflows.css', 'docs.css'];
+  var SHEETS = ['tokens.css', 'explorer.css', 'flowgraph.css', 'studioview.css', 'pagepreview.css', 'trail.css', 'microflows.css', 'docs.css'];
   // "Microflows & pages" in the file is MxScout's own Microflows screen (flowview.js, redesign spec
   // 14), so the file carries it and what it draws with — a page with pagepreview.js — as the files themselves, unchanged.
   // The risk triage's labels on the Risks page (docs-triage.js) are drawn by a file of its own as well, carried the same way.
@@ -23,7 +23,7 @@
   // The Solved cases page (docs-knowledge.js) is drawn by a file of its own; the file carries the cases themselves only when the export was asked for them.
   // So is the Security review page (docs-security.js), from data.security, which MxScout works out before the export (docs.js).
   // A workflow's drawing on the Modules page (workflow-diagram.js, MXS-316) draws with flowgraph.js, so it comes after it.
-  var SCRIPTS = ['flowtrace.js', 'flowgraph.js', 'workflow-diagram.js', 'studioview.js', 'gomenu.js', 'pagepreview.js', 'flowview.js', 'docs-triage.js', 'docs-risktext.js', 'docs-knowledge.js', 'docs-security.js'];
+  var SCRIPTS = ['flowtrace.js', 'flowgraph.js', 'workflow-diagram.js', 'studioview.js', 'gomenu.js', 'trail.js', 'pagepreview.js', 'flowview.js', 'docs-triage.js', 'docs-risktext.js', 'docs-knowledge.js', 'docs-security.js'];
 
   // The fonts tokens.css names, as they are written in it: url("fonts/X.woff2").
   function fontsIn(tokens) { return tokens.match(/url\("fonts\/[A-Za-z0-9_-]+\.woff2"\)/g) || []; }
