@@ -108,9 +108,11 @@ daje własny moduł aplikacji), `Administration.AppUser`, własne dokumenty w `A
    więc po imporcie Ctrl+F5. Bez zestawu MxScout rysuje neutralnie. Barlow się nie ładuje (font w shadow
    root nie działa, a 200 KB limitu nie mieści fontów), makiety idą fontem systemowym. Zestaw nie trafia do repo
    MxScout. Gdy RabenDesign się zmieni: uruchom `mxscout_export.py --write`, podnieś `version`, zaimportuj ponownie.
-5. Ikony w tabelach (Data grid 2): kolumna z ikonami na końcu wiersza (ołówek, kosz, oko) pływa razem z przypiętą
-   kolumną MSN: zostaje przy prawej krawędzi, gdy tabela przewija się w bok, i zajmuje tyle miejsca, ile mają same ikony,
-   a nie całą szerokość kolumny (Karol, INT-37, 2026-11-04). W Intercom: `themesource/customstyling/web/_shipment.scss` i `_pending.scss`.
+5. Ikony w tabelach (Data grid 2): kolumna z ikonami na końcu wiersza (ołówek, kosz, oko) stoi przy prawej krawędzi, gdy
+   tabela przewija się w bok, i zajmuje tyle miejsca, ile mają same ikony (Karol, INT-37, 2026-11-04). Nic innego się nie
+   przypina: żadnej kolumny z lewej, także MSN ani numeru („tylko prawa z ikonami się trzyma boku, nigdy więcej nic innego”,
+   Karol, 2026-12-22). Od RabenDesign 1.13.0 działa to samo w każdej tabeli z `rb-row-actions`; `rb-pin-1`, `rb-pin-2`
+   i `rb-pin-left` nic już nie robią i na nowych stronach ich nie dajesz.
 6. Strony Raben budujesz jak w Atlasie (Karol, 2026-11-12): RabenDesign nadpisuje klasy i selektory Atlasa, więc
    strona nie dostaje klas, żeby wyglądać jak artefakt. Wartość to pole z etykietą, *Editable* Never i *Read-only style*
    Content only (nie dwa Texty, nie szare pole `Control`); układ to layout grid (col-md-N), kontener i Text z *Render
@@ -157,6 +159,14 @@ daje własny moduł aplikacji), `Administration.AppUser`, własne dokumenty w `A
    - kody powiązanych rekordów w komórce tabeli (np. jednostki kraju) to chipy w jednej linii (`rb-chips`);
    - strony kont i MDM pochodzą z HeadQuarters: zmiana ich wyglądu w aplikacji wraca do HQ (MDM_Generic / MDM), żeby
      każda aplikacja Raben dostała tę samą postać.
+7c. Okna mają cztery szerokości, ustawiane na stronie w *Popup width* (Karol, 2026-12-22: „niektóre potrzebują być szersze,
+   bo niepotrzebnie mamy scroll”; wzór: tryb „Dopracowana” w https://claude.ai/artifact/KrZFZ14qhmVkvhjEYE9nmK):
+   - 480: pytanie, hasło, jedno lub dwa pola; 640 (domyślna, zostaw 0): do 8 pól w dwóch kolumnach albo mała tabela;
+     880: 9–18 pól w trzech kolumnach albo tabela z 4–5 kolumnami; 1200: więcej pól (cztery kolumny), szeroka tabela,
+     długie adresy; panel boczny `_PopUpRight` zostaje jak jest;
+   - podgląd i edycja tego samego rekordu mają tę samą szerokość; *Popup height* 0; na 1440×900 bez zbędnego przewijania
+     w dół, w bok nigdy; na telefonie pola do wpisania jedno pod drugim;
+   - zwinięte menu pokazuje samą literę R, bez napisu (Karol, 2026-12-22; w RabenDesign od 1.13.0).
 8. RabenDesign w aplikacji jest tylko do odczytu, jak każdy moduł z Marketplace (Karol, 2026-11-16). Nie zmieniasz
    `themesource/rabendesign/**` ani dokumentów modułu RabenDesign w aplikacji, także przy drobnej poprawce z komentarza
    testera. RDS to rodzic aplikacji. Kolejność przy każdej stronie i każdej poprawce wyglądu:
@@ -170,11 +180,11 @@ daje własny moduł aplikacji), `Administration.AppUser`, własne dokumenty w `A
    który podmienia moduł w całości i niczego w nim nie dopisuje. Commit aplikacji zmieniający `themesource/rabendesign`
    musi być w całości równy paczce danej wersji. Wzór błędu: Intercom INT-89, INT-95–102 i INT-107 poprawiały style
    prosto w RabenDesign; sprząta to ticket INT-120.
-9. Fonty (Karol, 2026-12-03, RDS-29): tekst interfejsu (tabele, pola, przyciski, menu, etykiety, chipy) w **Inter**,
-   nagłówki (h1–h5, display, tytuł pageheadera, tytuł popupu i modala, nagłówek logowania) w **Barlow**. Barlow w małych
-   pogrubionych tekstach jest wąski i źle się czyta. Tokeny w RDS: `$rb-font` (Inter) i `$rb-font-head` / `--rb-font-head`
-   (Barlow), oba fonty jako woff2 w module, bez CDN. Aplikacja nie ustawia własnego `font-family` ani nie wczytuje fontów:
-   bierze je z RabenDesign (od 1.11.0; podmiana w aplikacjach: LIC-142, INT-150, HQ-7, OV-7).
+9. Fonty (Karol, 2026-12-03, RDS-29; zmiana RDS-31, 1.12.0): tekst interfejsu (tabele, pola, przyciski, menu, etykiety,
+   chipy) w **IBM Plex Sans** (do 1.11.x był Inter), nagłówki (h1–h5, display, tytuł pageheadera, tytuł popupu i modala,
+   nagłówek logowania) w **Barlow**. Barlow w małych pogrubionych tekstach jest wąski i źle się czyta. Tokeny w RDS:
+   `$rb-font` / `--rb-font` i `$rb-font-head` / `--rb-font-head`, oba fonty jako woff2 w module, bez CDN. Aplikacja nie
+   ustawia własnego `font-family` ani nie wczytuje fontów: bierze je z RabenDesign.
 
 ## 6. Znane pułapki
 
