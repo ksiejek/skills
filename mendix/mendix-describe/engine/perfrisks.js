@@ -198,7 +198,7 @@
         var loop = loopOf(byId, n), P = n.props || {};
         if (!loop) return;
         if (n.action === 'RetrieveAction' && P.source === 'From database' && P.entity) hit.retrieve.push({ n: n, loop: loop, entity: P.entity });
-        else if (n.action === 'CommitAction' || (n.action === 'CreateChangeAction' && /^Yes/.test(P.commit || ''))) hit.commit.push({ n: n, loop: loop, entity: P.entity || null });
+        else if (n.action === 'CommitAction' || ((n.action === 'CreateChangeAction' || n.action === 'ChangeAction') && /^Yes/.test(P.commit || ''))) hit.commit.push({ n: n, loop: loop, entity: P.entity || null });
         else if (n.action === 'DeleteAction') hit['delete'].push({ n: n, loop: loop });
         else if (n.action === 'MicroflowCallAction' || n.action === 'NanoflowCallAction') {
           var t = I.flows[P.target], A = t && t.activity;
@@ -219,7 +219,7 @@
       }
       if (hit.commit.length) {
         add('perf-commit-in-loop', fq, 'P2', 'loops', fq + ' commits one object at a time inside ' + loopText(hit.commit[0].loop),
-          fq + ' commits ' + (hit.commit.length > 1 ? hit.commit.length + ' times' : '') + ' inside ' + loopText(hit.commit[0].loop) + ': a database write, and its before- and after-commit events, for every item. Slow on a long list, and when one item fails the ones before it stay committed only if the error is caught.',
+          fq + ' commits ' + (hit.commit.length > 1 ? hit.commit.length + ' times ' : '') + 'inside ' + loopText(hit.commit[0].loop) + ': a database write, and its before- and after-commit events, for every item. Slow on a long list, and when one item fails the ones before it stay committed only if the error is caught.',
           'Change the objects in the loop without committing, add each to a list, and commit that list once after the loop (one Commit of the list).',
           [fq], { guide: { where: fq + ', the commit inside the loop.', expected: 'Objects changed with Commit: No inside the loop and collected in a list; one Commit of the list after it.',
             check: ['Run ' + fq + ' on 100 items: one commit of the list in the log instead of 100.'] } });

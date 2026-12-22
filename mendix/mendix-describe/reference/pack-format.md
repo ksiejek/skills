@@ -137,7 +137,7 @@ and **what refuses a save**:
   - `assoc read …` / `assoc write …` — the same for the associations this
     entity owns (the `→` ones), said only when it owns some.
   - `— all rows`, or `— only [XPath]`: the rows the rule reaches, the XPath
-    as the model has it (cut at 300 characters with `…`).
+    as the model has it, whole.
 - `access none` — no access rule names the entity: no role reaches it from
   the client; only a flow can read or change it.
 - `valid <attribute>: <kind> — "message"` — a validation rule on the entity,
@@ -185,7 +185,8 @@ steps:
   a `for each` / `while`, an `on error:` path.
 - `{member=value; …}` is the data a step sets (create, change) or passes (a
   call, a page). `member add value` / `member remove value` for list members.
-  Values are Mendix expressions, cut at 200 characters with `…`.
+  Values, conditions and XPath are written whole; one over 8 000 characters
+  ends with `[cut here: N more characters]`.
 - `↪ step N` — the flow continues at a step already listed.
 - `↩ back to step N` — the flow goes back up to step N and runs it again: a
   loop built from a jump rather than a `for each` / `while`.
@@ -220,7 +221,7 @@ the widgets are on the page (`grep -n "shows Cancel"`, `grep -n "editable Status
 
 - `shows <widget> (<kind>) — …` — the widget is visible only when the
   condition holds: `when <expression>` (the Mendix expression as the model
-  has it, cut at 300 characters with `…`), `when <attribute> is <value> or
+  has it, whole), `when <attribute> is <value> or
   <value>` (visible on an attribute's value — an enumeration value's name,
   or `true` / `false`; `$Param/` before it when it is not the object in
   context), and `for roles <module role>, …` (visible only to users with one

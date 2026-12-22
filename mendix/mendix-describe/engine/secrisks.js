@@ -137,6 +137,7 @@
   // a value on its pages is no access-wider lead (valueOnly); a flow with no object parameter is weighed by
   // guard-role-wider; a helper that reads the user for its own use no longer silences guard-escalation; an operation of
   // a Marketplace module's own service is set aside; new: guard-sub-role-excluded.
+  // Still 6 (2026-12-22): admin-wide-access is not given when no administrator role reaches an entity without an XPath.
   var RULES = 6;
 
   // ---------- documents excluded from the project ----------
@@ -1631,7 +1632,8 @@
         });
         rows.push({ role: n, why: admins[n], modules: Object.keys(mr).length, all: !!u.manageAllRoles, readAll: readAll, writeAll: writeAll, delAll: delAll });
       });
-      if (!rows.length) return;
+      // No administrator role reaches a single entity without an XPath: "almost everything" would be said of nothing.
+      if (!rows.some(function (r) { return r.readAll || r.writeAll || r.delAll; })) return;
       var who = list(quoted(rows.map(function (r) { return r.role; })));
       var lines = rows.map(function (r) {
         return '"' + r.role + '" ' + r.why + '; it holds ' + r.modules + ' module role' + (r.modules === 1 ? '' : 's') + ' and, with no XPath, reads every row of ' + r.readAll + ' entit' + (r.readAll === 1 ? 'y' : 'ies') +
@@ -1796,7 +1798,7 @@
   // as a fix — the reading cannot tell it from a fix in the model, so it says the rules, which is the safe side.
   var NARROWED6 = { 'guard-escalation': 1, 'guard-page-hides': 1, 'guard-role-wider': 1, 'guard-same-entity': 1, 'service-op-unscoped': 1, 'logic-note': 1,
     'access-not-inherited': 1, 'accounts': 1, 'secret-attribute': 1, 'secret-constant': 1, 'scope-write': 1, 'scope-delete': 1, 'scope-note': 1,
-    'access-wider': 1, 'access-unused': 1, 'access-unwritten': 1, 'access-fails': 1, 'access-finds-nothing': 1, 'market-admin': 1, 'market-unused': 1 };
+    'access-wider': 1, 'access-unused': 1, 'access-unwritten': 1, 'access-fails': 1, 'access-finds-nothing': 1, 'market-admin': 1, 'market-unused': 1, 'admin-wide-access': 1 };
   // The checks dropped on 2026-12-03 (MXS-304), still under rules 6: a weak demo password and a demo user with the
   // administrator's role. They are no longer in CHECKS, so checkOf() does not know their ids; an id of either is
   // withdrawn by the rules, always (CAUSE.demo).

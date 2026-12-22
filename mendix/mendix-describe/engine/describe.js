@@ -30,7 +30,8 @@
 
   var PACK_FORMAT = 'mxscout-ai-pack';
   var DESC_FORMAT = 'mxscout-descriptions';
-  var MAX_VALUE = 200;
+  var MAX_VALUE = 200;      // a caption, a name, a sentence
+  var MAX_EXPRESSION = 8000; // an expression, an XPath, a value: whole (full())
   var STORY_MAX = 16000;   // a long description: several paragraphs, ~1,200 words at the most the brief asks for
 
   // ---------- fingerprints ----------
@@ -102,24 +103,33 @@
     var s = String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim();
     return s.length > max ? s.slice(0, max - 1) + '…' : s;
   }
+  // What the model computes or filters by — a condition, an XPath, a value a step sets — is written whole: a cut one lost
+  // exactly the part that decides (Karol, 2026-12-21: "… or Language = empty" was gone, and a reader took the rule for a
+  // bug). The bound only keeps one step from filling the pack, and what it leaves out is said, never a bare "…".
+  function full(v) {
+    var s = String(v === null || v === undefined ? '' : v).replace(/\s+/g, ' ').trim();
+    return s.length > MAX_EXPRESSION ? s.slice(0, MAX_EXPRESSION) + ' [cut here: ' + (s.length - MAX_EXPRESSION) + ' more characters]' : s;
+  }
   function short(qn) { return String(qn || '').split('.').pop(); }
 
   function stepLines(list, depth, out) {
     var pad = new Array(depth + 1).join('  ');
     (list || []).forEach(function (b) {
       if (b.t === 'start') return;
-      if (b.t === 'end') { out.push(pad + '- ' + (b.kind === 'errorEvent' ? 'error end' : b.kind === 'break' ? 'break' : b.kind === 'continue' ? 'next iteration' : 'end') + (b.returns ? ' returns ' + cut(b.returns) : '')); return; }
+      if (b.t === 'end') { out.push(pad + '- ' + (b.kind === 'errorEvent' ? 'error end' : b.kind === 'break' ? 'break' : b.kind === 'continue' ? 'next iteration' : 'end') + (b.returns ? ' returns ' + full(b.returns) : '')); return; }
       if (b.t === 'go') { out.push(pad + (b.back ? '- ↩ back to step ' : '- ↪ step ') + (b.no || '?')); return; }
       if (b.t === 'orphan') { out.push(pad + '- (separate path)'); stepLines(b.body, depth + 1, out); return; }
       if (b.t === 'loop') {
-        out.push(pad + '- ' + b.no + ' ' + (b.cond !== null && b.cond !== undefined ? 'while ' + cut(b.cond || 'condition') : 'for each ' + (b.each || 'item') + ' in ' + (b.over || 'list')) + ':');
+        out.push(pad + '- ' + b.no + ' ' + (b.cond !== null && b.cond !== undefined ? 'while ' + full(b.cond || 'condition') : 'for each ' + (b.each || 'item') + ' in ' + (b.over || 'list')) + ':');
         stepLines(b.body, depth + 1, out);
         return;
       }
       if (b.t === 'split') {
-        out.push(pad + '- ' + b.no + ' if ' + JSON.stringify(cut(b.title)) + (b.cond ? ' ' + cut(b.cond) : '') + ':');
+        out.push(pad + '- ' + b.no + ' if ' + JSON.stringify(cut(b.title)) + (b.cond ? ' ' + full(b.cond) : '') + ':');
         b.branches.forEach(function (x) {
-          out.push(pad + '  - ' + (x.label === null || x.label === undefined ? '(other)' : cut(x.label)) + ':');
+          // A decision on the object's type writes its "(empty)" way out with no value at all; any other way without one is just another.
+          var none = b.kind === 'objectTypeDecision' ? '(empty)' : '(other)';
+          out.push(pad + '  - ' + (x.label === null || x.label === undefined ? none : cut(x.label)) + ':');
           if (x.body.length) stepLines(x.body, depth + 2, out); else out.push(pad + '    - (continues)');
         });
         return;
@@ -137,8 +147,8 @@
           c.fields.forEach(function (x) { named[x.name] = true; });
           detail = detail.split(', ').filter(function (t) { return !named[t]; }).join(', ');
         }
-        if (detail && detail !== c.title) line += ' · ' + cut(detail);
-        if (c.fields) line += ' {' + c.fields.map(function (x) { return x.name + (x.op && x.op !== 'Set' ? ' ' + x.op.toLowerCase() + ' ' : '=') + cut(x.value); }).join('; ') + '}';
+        if (detail && detail !== c.title) line += ' · ' + full(detail);
+        if (c.fields) line += ' {' + c.fields.map(function (x) { return x.name + (x.op && x.op !== 'Set' ? ' ' + x.op.toLowerCase() + ' ' : '=') + full(x.value); }).join('; ') + '}';
         if (c.off) line += ' (disabled)';
         out.push(line);
         if (b.error) { out.push(pad + '  on error:'); stepLines(b.error, depth + 2, out); }
@@ -158,7 +168,7 @@
       out.push('from: ' + Object.keys(by).map(function (k) { return k + ' ' + by[k].slice(0, 6).join(', ') + (by[k].length > 6 ? ' +' + (by[k].length - 6) : ''); }).join('; '));
     }
     if (f.kind !== 'page' && f.returns) out.push('returns: ' + f.returns);
-    if (f.doc) out.push('doc: ' + cut(f.doc));
+    if (f.doc) out.push('doc: ' + full(f.doc));
     if (f.kind !== 'page' && f.workflow) { out.push('steps:'); stepLines(f.workflow, 0, out); }
     if (f.kind === 'page') widgetLines(f.preview, out);
   }
@@ -175,7 +185,7 @@
   // they were most of these lines — and a page that places one says so in a "places" line. None of it
   // is part of a page's fingerprint (hashOf), so no page description went out of date when these
   // lines were added. skills/mendix-describe/reference/pack-format.md.
-  var WIDGET_LINES_MAX = 200, COND_MAX = 300, HOLDS_MAX = 8;
+  var WIDGET_LINES_MAX = 200, HOLDS_MAX = 8;
   var WIDGET_KINDS = { dataview: 'data view', listview: 'list view', tab: 'tab', row: 'row', grid: 'layout grid', snippet: 'snippet', text: 'text', image: 'image' };
   var WIDGET_TYPES = { DivContainer: 'container', GroupBox: 'group box', DataGrid: 'data grid', TemplateGrid: 'template grid', TabControl: 'tab container' };
   function widgetKind(n) {
@@ -190,7 +200,7 @@
   }
   function condWords(c) {
     var parts = [];
-    if (c.expression) parts.push('when ' + cut(c.expression, COND_MAX));
+    if (c.expression) parts.push('when ' + full(c.expression));
     else if (c.attribute) {
       var vals = c.values || [];
       parts.push('when ' + (c.of ? c.of + '/' : '') + c.attribute + ' is ' + (vals.length ? vals.map(function (v) { return cut(v, 60); }).join(' or ') : 'none of its values (no value ticked)'));
@@ -346,7 +356,7 @@
     var parts = ['E ' + e.name + ' #' + entityHash(e, refs) + externalTag(e) + (e.persistable ? '' : ' (not persistable)') + (e.generalization ? ' extends ' + e.generalization : '')];
     if (e.attributes.length) parts.push('attrs: ' + e.attributes.map(function (a) { return a.name + ':' + a.type; }).join(', '));
     if (refs.length) parts.push('refs: ' + refs.join(', '));
-    if (e.doc) parts.push('doc: ' + cut(e.doc));
+    if (e.doc) parts.push('doc: ' + full(e.doc));
     return parts.join(' | ');
   }
 
@@ -356,7 +366,6 @@
   // only when it owns some. Then create and delete, and the rows: all of them, or only those the
   // XPath lets through, kept as the model has it. An entity no rule names gets "access none".
   // skills/mendix-describe/reference/pack-format.md.
-  var XPATH_MAX = 300;
   function memberSet(names, ok) {
     var yes = names.filter(ok), no = names.filter(function (n) { return !ok(n); });
     if (!yes.length) return 'none';
@@ -381,7 +390,7 @@
       if (attrs.length) parts.push('read ' + memberSet(attrs, reads), 'write ' + memberSet(attrs, writes));
       parts.push(r.create ? 'create' : 'no create', r.del ? 'delete' : 'no delete');
       if (assocs.length) parts.push('assoc read ' + memberSet(assocs, reads), 'assoc write ' + memberSet(assocs, writes));
-      out.push('  access ' + r.role + ': ' + parts.join(' · ') + ' — ' + (r.xpath ? 'only ' + cut(r.xpath, XPATH_MAX) : 'all rows'));
+      out.push('  access ' + r.role + ': ' + parts.join(' · ') + ' — ' + (r.xpath ? 'only ' + full(r.xpath) : 'all rows'));
     });
   }
 

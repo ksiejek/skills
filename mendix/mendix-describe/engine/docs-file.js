@@ -23,7 +23,7 @@
   // The Solved cases page (docs-knowledge.js) is drawn by a file of its own; the file carries the cases themselves only when the export was asked for them.
   // So is the Security review page (docs-security.js), from data.security, which MxScout works out before the export (docs.js).
   // A workflow's drawing on the Modules page (workflow-diagram.js, MXS-316) draws with flowgraph.js, so it comes after it.
-  var SCRIPTS = ['flowtrace.js', 'flowgraph.js', 'workflow-diagram.js', 'studioview.js', 'pagepreview.js', 'flowview.js', 'docs-triage.js', 'docs-risktext.js', 'docs-knowledge.js', 'docs-security.js'];
+  var SCRIPTS = ['flowtrace.js', 'flowgraph.js', 'workflow-diagram.js', 'studioview.js', 'gomenu.js', 'pagepreview.js', 'flowview.js', 'docs-triage.js', 'docs-risktext.js', 'docs-knowledge.js', 'docs-security.js'];
 
   // The fonts tokens.css names, as they are written in it: url("fonts/X.woff2").
   function fontsIn(tokens) { return tokens.match(/url\("fonts\/[A-Za-z0-9_-]+\.woff2"\)/g) || []; }
