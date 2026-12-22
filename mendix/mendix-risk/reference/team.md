@@ -250,11 +250,17 @@ The same four stages on what the sprint changed, once per sprint, not per
 story (a chain is often made of two changes from two stories).
 
 1. `changes` between the version at the start of the sprint and now: new,
-   changed and removed documents.
-2. Stage A and the catalogue on the changed documents and the access rules
-   of the entities they touch. This needs no high model.
+   changed and removed documents, and `rights`, the group "changed rights":
+   an entity's access rules, a flow's roles or Apply entity access, a user
+   role's module roles (`userrole`) and the project security level
+   (`security`) that changed with nothing else in the document. `rights` is
+   `null` with `rightsUnknown` when a version was kept before rights were:
+   then the rights are not known, never "not changed", and you read the
+   access rules of the sprint's modules yourself.
+2. Stage A and the catalogue on the changed documents, the documents with
+   changed rights and the access rules of the entities they touch. This needs no high model.
 3. The whole model again only when the sprint changed an entity's access
-   rules, the project's roles, or a flow that is a step of an existing chain:
+   rules, the project's roles (any entry in `rights`), or a flow that is a step of an existing chain:
    then every risk with that element in `where`, every chain through it, and
    every denial in those risks.
 4. A risk whose elements did not change is not read again; it is counted as
