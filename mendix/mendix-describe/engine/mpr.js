@@ -27,6 +27,12 @@
  *     (readConstant). This file runs in the Web Worker that reads the .mpr;
  *     the value is looked at here and nowhere else, and only the verdict
  *     travels on — to the database, a package, the AI pack, a report.
+ *   - `upgradeFacts` — what only Upgrade readiness (upgrade.js) asks: four
+ *     App Settings, and which calls use a client certificate or send mail
+ *     without checking the server (readUpgradeSettings, noteUpgradeCalls).
+ *     A key of its own on purpose: on a flow's step it would move the
+ *     flow's fingerprint and mark its description out of date. That there
+ *     is a certificate is kept, never its name, its bytes or its password
  * Still empty, and still on the shape only so an MxSonar export loads
  * unmodified: `constantRefs`, `enumerationRefs`, `xpathReferencedEntities`,
  * and the `javaActions` list. Nothing renders them.
@@ -294,7 +300,8 @@
       // App Settings a change view compares (MXS-220): the navigation
       // profiles with their home pages and menus, and the Theme screen's
       // module order. Null on a model whose reader did not look.
-      navigation: null, themeModuleOrder: null
+      navigation: null, themeModuleOrder: null,
+      upgradeFacts: { settings: null, certificateCalls: [], unverifiedMail: [] }
     };
   }
 
@@ -458,6 +465,55 @@
       order = payload(part.ThemeModuleOrder).map(function (e) { return e && str(e, 'ModuleName'); }).filter(Boolean);
     });
     return order;
+  }
+
+  // App Settings that change what a newer Mendix does with the same model. null: the file does not hold the setting
+  // (Mendix 11 removed the first two; OQL version 2 exists from 10.19). Seen in real projects, 10.22 to 11.14:
+  // Settings$IntegrationProjectSettingsPart.ObsoleteEnableUrlEncoding is "Automatically encode parameter values in Send
+  // REST request", and a Settings$Certificate has Type "Client" or "Authority". Only the number of client ones is kept.
+  function readUpgradeSettings(doc) {
+    var out = { restUrlEncoding: null, systemContextTasks: null, oqlVersion2: null, clientCertificates: 0 };
+    function flag(part, key, name) { if (typeof part[key] === 'boolean') out[name] = part[key]; }
+    payload(doc.Settings).forEach(function (part) {
+      if (!part || typeof part !== 'object') return;
+      flag(part, 'ObsoleteEnableUrlEncoding', 'restUrlEncoding');
+      flag(part, 'UseSystemContextForBackgroundTasks', 'systemContextTasks');
+      flag(part, 'UseOQLVersion2', 'oqlVersion2');
+      if (part['$Type'] === 'Settings$CertificateSettings') {
+        out.clientCertificates += payload(part.Certificates).filter(function (c) { return c && c.Type === 'Client'; }).length;
+      }
+    });
+    return out;
+  }
+  // The steps of a flow, or the consumed service itself, that name a client certificate of their own (a REST call's
+  // "Client certificate: Override"), and the Send email steps over SSL or TLS that do not check the server's identity.
+  // Each is { kind, qualifiedName, names: [step] }; a disabled step does not run and is left out.
+  function noteUpgradeCalls(raw, kind, qn, facts) {
+    var certs = [], mails = [];
+    function certificateIn(v, depth) {
+      if (!v || typeof v !== 'object' || v instanceof Uint8Array || depth > 12) return false;
+      if (Array.isArray(v)) return v.some(function (x) { return certificateIn(x, depth + 1); });
+      if (typeof v.ClientCertificate === 'string' && v.ClientCertificate) return true;
+      return Object.keys(v).some(function (k) { return v[k] && typeof v[k] === 'object' && certificateIn(v[k], depth + 1); });
+    }
+    function walk(objects) {
+      payload(objects).forEach(function (obj) {
+        if (!obj || typeof obj !== 'object' || obj.Disabled === true) return;
+        var action = obj.Action && typeof obj.Action === 'object' ? obj.Action : null;
+        if (action) {
+          var name = nodeCaptionOf(obj, 'activity') || activityKicker(action['$Type']) || 'step';
+          if (action.HttpConfiguration && certificateIn(action.HttpConfiguration, 0)) certs.push(name);
+          var mail = action['$Type'] === 'Microflows$SendEmailAction' && action.EmailConnectionConfig;
+          // An unwritten property is at its default: TLS, and No for Check server identity.
+          if (mail && mail.SecurityType !== 'None' && mail.CheckServerIdentity !== true) mails.push(name);
+        }
+        if (obj.ObjectCollection) walk(obj.ObjectCollection.Objects);
+      });
+    }
+    if (raw.ObjectCollection) walk(raw.ObjectCollection.Objects);
+    else if (certificateIn(raw, 0)) certs.push(kind);
+    if (certs.length) facts.certificateCalls.push({ kind: kind, qualifiedName: qn, names: certs });
+    if (mails.length) facts.unverifiedMail.push({ kind: kind, qualifiedName: qn, names: mails });
   }
 
   // The rest of the project's Security screen, the part that decides whether
@@ -2983,6 +3039,9 @@
           });
         }
         if (type === 'Constants$Constant' && ownerModule) result.constants.push(readConstant(raw, ownerModule));
+        if (ownerModule && raw.Excluded !== true && (type === 'Microflows$Microflow' || /\$Consumed\w*Service/.test(type))) {
+          noteUpgradeCalls(raw, sourceKindOf(type), ownerModule + '.' + raw.Name, result.upgradeFacts);
+        }
         if (type === 'Microflows$Microflow' || type === 'Microflows$Nanoflow' || type === 'Forms$Page') {
           var moduleName = ownerModule;
           if (moduleName) {
@@ -3138,7 +3197,7 @@
       // way into an application that no flow or page names.
       noteReferences(pdoc['$Type'], typeof pdoc.Name === 'string' && pdoc.Name ? pdoc.Name : null, pdoc);
       if (pdoc['$Type'] === 'Navigation$NavigationDocument') { result.navigation = readNavigation(pdoc); continue; }
-      if (pdoc['$Type'] === 'Settings$ProjectSettings') { result.themeModuleOrder = readThemeModuleOrder(pdoc); continue; }
+      if (pdoc['$Type'] === 'Settings$ProjectSettings') { result.themeModuleOrder = readThemeModuleOrder(pdoc); result.upgradeFacts.settings = readUpgradeSettings(pdoc); continue; }
       if (pdoc['$Type'] !== 'Security$ProjectSecurity') continue;
       payload(pdoc.UserRoles).forEach(function (ur) {
         if (!ur || ur['$Type'] !== 'Security$UserRole' || !ur.Name) return;
@@ -3256,5 +3315,6 @@
     applyAssociationDefaults: applyAssociationDefaults, activityKicker: activityKicker, constantVerdict: constantVerdict, readConstant: readConstant,
     readPageData: readPageData, readPageStructure: readPageStructure,
     activityFields: activityFields, activityProps: activityProps, pageActionOf: pageActionOf,
-    readNavigation: readNavigation, readThemeModuleOrder: readThemeModuleOrder };
+    readNavigation: readNavigation, readThemeModuleOrder: readThemeModuleOrder,
+    readUpgradeSettings: readUpgradeSettings, noteUpgradeCalls: noteUpgradeCalls };
 })(typeof self !== 'undefined' ? self : this);
