@@ -392,6 +392,31 @@ put it in `needs` or `open`. Do not guess it.
    questions themselves, ready to paste. No internal names unless the
    reporter uses them; nothing the model does not show.
 
+### "It worked before the upgrade"
+
+When the ticket says it worked until the application moved to a newer Mendix
+version ("since the upgrade", "działało przed podniesieniem wersji"), ask three
+things first, unless the ticket says them: the version **before**, the version
+**now**, and whether the error is also there in the old version on the same
+data. An error the old version has too does not come from the upgrade: work the
+ticket as any other. Otherwise look whether the traced flow or page meets one of
+the changes that no check and no build shows, and only one that lies between the
+two versions:
+
+| From | What changed | Look for |
+|---|---|---|
+| [10.20](https://docs.mendix.com/releasenotes/studio-pro/10.20/) | `changedDate` and `changedBy` are set at the commit, not at every change | a step that reads them on an object before its commit |
+| [11.0](https://docs.mendix.com/releasenotes/studio-pro/11.0/) | Send REST request no longer encodes the values in the address | a value with a space, `&` or an accented letter |
+| 11.0 | a queued microflow runs as the user who queued it | a queue's microflow that applies entity access and finds less |
+| 11.0 | an empty value joined to a text no longer gives the word `null` | a comparison or an export file that counted on it |
+| [11.6](https://docs.mendix.com/releasenotes/studio-pro/11.6/) | React 19 in the client | a page that breaks at one widget: its version, the browser's console |
+| [11.18](https://docs.mendix.com/releasenotes/studio-pro/11.18/) | Send email checks the mail server's identity | mail refused over a self-signed or private certificate |
+| 10.24.27, 11.12.5, 11.15.0, 11.17.0 to 11.18.0 | the client certificate is not sent | a REST, OData or web service call refused by the other side |
+
+A version in between is a lead, not evidence: cite the step that meets the
+change, and keep `confidence` at `medium` or lower until somebody has seen it
+work in the old version. Without both versions the verdict is provisional.
+
 ## A Jira issue
 
 1. **Trace how that part works today**, as above: the flows, pages and
