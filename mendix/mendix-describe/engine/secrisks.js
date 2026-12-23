@@ -98,7 +98,7 @@
   }
   function uniq(list) { var seen = {}; return list.filter(function (x) { if (!x || seen[x]) return false; seen[x] = true; return true; }); }
   function cut(s, n) { s = str(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
-  var THEMES = { access: true, secrets: true, logic: true };
+  var THEMES = { access: true, secrets: true, logic: true, silent: true };
   // The version of the rules. 2 (2026-10-20): a page's condition is a hint, not proof; a finding is confirmed
   // only with a scenario, its evidence and its effect, else it is to verify; Status, State and Phase count as
   // a state's name only as a word of it (not in Estate, Statement). 3 (2026-10-20): every way in to the same
@@ -138,6 +138,7 @@
   // guard-role-wider; a helper that reads the user for its own use no longer silences guard-escalation; an operation of
   // a Marketplace module's own service is set aside; new: guard-sub-role-excluded.
   // Still 6 (2026-12-22): admin-wide-access is not given when no administrator role reaches an entity without an XPath.
+  // Still 6 (2026-12-23, MXS-419): eight new kinds of leads (flowLeads, below); new ids, so no decision goes stale.
   var RULES = 6;
 
   // ---------- documents excluded from the project ----------
@@ -1122,6 +1123,284 @@
     return res;
   }
 
+  // ---------- MXS-419: leads in the application's own microflows, and SOAP services with no sign-in ----------
+  // Eight kinds of leads, tried first on real applications. Each is what the model shows and
+  // cannot prove: the risk skill reads the place and decides. One lead per flow and check; flow-error-silent one per
+  // module, with the flows as places. Literals longer than three characters inside an expression are hidden ('…'),
+  // so no password or key read from the model reaches a lead. RULES is not raised (see above): new ids need nothing.
+  //   service-open           — a published web service whose authentication is None (REST and OData: settings())
+  //   flow-query-input       — a Java action runs a statement into which the flow's input is joined as text
+  //   flow-fetch-input       — a Java action opens an address that begins with the flow's input
+  //   flow-encrypt-again     — Encrypt is handed a member and its result is written back to that member
+  //   flow-change-lost       — Change object, commit No, on a record retrieved from the database, and no step after
+  //                            it on any path commits it, returns it, hands it on or links it
+  //   flow-copy-crossed      — a step copying members of one object by name fills one from a member of another name
+  //   flow-condition-constant — a decision that compares a value with itself or two constants, is always or never true,
+  //                            or holds the same term twice
+  //   flow-error-silent      — an error path that ends with no log, message, change, call or returned value
+  // Their names, for the Risks page. Not in CHECKS: CHECKS is what the building standards catalogue (vendored from Mx Core)
+  // has an entry for, and these have none yet (MXS-419); service-open is in CHECKS already.
+  var LEAD_CHECKS = {
+    'flow-query-input': 'A database statement joined from the flow’s input', 'flow-fetch-input': 'An address the server opens taken from the flow’s input',
+    'flow-encrypt-again': 'A value encrypted again', 'flow-change-lost': 'A change to a stored record that is never saved',
+    'flow-copy-crossed': 'A member filled from a member of another name', 'flow-condition-constant': 'A decision that checks nothing',
+    'flow-error-silent': 'Errors caught and ended silently'
+  };
+  // Modules from the Marketplace (and the common ones that come from it) are not the application's own logic.
+  var NOT_OWN = /^(System|Administration|ExcelImporter|MxModelReflection|CommunityCommons|SAML20|DeepLink|EmailTemplate|EmailTemplateExportImport|Email_Connector|XLSReport|OIDC|Encryption|UserCommons|LDAP|DatabaseConnector|ExternalDatabaseConnector|ProcessQueue|Atlas\w*)\./;
+  function hideLit(s) { return str(s).replace(/'[^'\n]{4,}'/g, '\'…\'').replace(/\s+/g, ' ').trim(); }
+  function varsOf(s) {
+    var out = [], re = /\$([A-Za-z_]\w*)/g, t = str(s).replace(/'[^']*'/g, ''), m;
+    while ((m = re.exec(t))) out.push(m[1]);
+    return out;
+  }
+  // An expression split on a top-level ' and ' / ' or ' (not inside brackets or a string).
+  function splitTop(s, op) {
+    var out = [], d = 0, q = false, cur = '', t = str(s).replace(/\s+/g, ' ');
+    for (var i = 0; i < t.length; i++) {
+      var c = t[i];
+      if (c === '\'') q = !q;
+      if (!q) {
+        if (c === '(') d++;
+        if (c === ')') d--;
+        if (d === 0 && t.slice(i, i + op.length + 2) === ' ' + op + ' ') { out.push(cur.trim()); cur = ''; i += op.length + 1; continue; }
+      }
+      cur += c;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+  function unwrap(s) {
+    s = str(s).trim();
+    while (s.charAt(0) === '(' && s.charAt(s.length - 1) === ')') {
+      var d = 0, whole = true;
+      for (var i = 0; i < s.length - 1; i++) { if (s[i] === '(') d++; if (s[i] === ')') d--; if (!d) { whole = false; break; } }
+      if (!whole) break;
+      s = s.slice(1, -1).trim();
+    }
+    return s;
+  }
+  // The expression and every term of it, through or/and (not into an if … then … else).
+  function termsOf(e) {
+    var out = [];
+    (function walk(s) {
+      s = unwrap(s); out.push(s);
+      if (/^if /.test(s)) return;
+      var o = splitTop(s, 'or');
+      if (o.length > 1) { o.forEach(walk); return; }
+      var a = splitTop(s, 'and');
+      if (a.length > 1) a.forEach(walk);
+    })(e);
+    return out;
+  }
+  function comparisonOf(t) {
+    var s = unwrap(t);
+    if (/ (and|or) /.test(s)) return null;
+    var m = /^([^=!<>]+?)\s*(!=|=)\s*([^=!<>]+)$/.exec(s);
+    return m ? { l: m[1].trim(), op: m[2], r: m[3].trim() } : null;
+  }
+  function isConstant(r) { return /^'[^']*'$/.test(r) || /^-?\d+(\.\d+)?$/.test(r) || /^[A-Za-z_]\w*\.\w+\.\w+$/.test(r) || /^(true|false)(\(\))?$/.test(r) || r === 'empty'; }
+  function constantHits(e) {
+    var hits = [];
+    termsOf(e).forEach(function (s) {
+      if (/^if /.test(s)) return;
+      var c0 = comparisonOf(s);
+      if (c0 && c0.l === c0.r) hits.push('compares a value with itself: ' + s);
+      else if (c0 && isConstant(c0.l) && isConstant(c0.r)) hits.push('compares two constants: ' + s);
+      ['or', 'and'].forEach(function (op) {
+        var p = splitTop(s, op);
+        if (p.length < 2 || (op === 'and' && splitTop(s, 'or').length > 1)) return;
+        var seen = {};
+        p.map(unwrap).forEach(function (x) { if (seen[x]) hits.push('holds the same term twice, where another was probably meant: ' + x); seen[x] = true; });
+        var C = p.map(comparisonOf).filter(Boolean);
+        for (var i = 0; i < C.length; i++) for (var j = i + 1; j < C.length; j++) {
+          if (C[i].l !== C[j].l || C[i].r === C[j].r || !isConstant(C[i].r) || !isConstant(C[j].r)) continue;
+          if (op === 'or' && C[i].op === '!=' && C[j].op === '!=') hits.push('is always true, one value cannot equal both: ' + s);
+          if (op === 'and' && C[i].op === '=' && C[j].op === '=' && C[i].r !== 'empty' && C[j].r !== 'empty') hits.push('is never true, one value cannot equal both: ' + s);
+        }
+      });
+    });
+    return uniq(hits);
+  }
+  var KEPT_ON_ERROR = { CloseFormAction: true, RetrieveAction: true, ListOperationsAction: true, AggregateAction: true };
+  var ERROR_FROM = /^(RestCall|JavaActionCall|WebServiceCall|CallWebService|MicroflowCall|Commit|Change)Action$/;
+  // → [{ check, subject, theme, title, detail, fix, where, facts, rank }]
+  function flowLeads(model) {
+    var out = [], silent = {}, silentMods = [], market = {}, ent = {};
+    (model.modules || []).forEach(function (m) { if (m && m.fromAppStore) market[m.name] = true; });
+    (model.entities || []).forEach(function (e) { if (e && e.qualifiedName) ent[e.qualifiedName] = e; });
+    function own(q) { return !!q && !market[modOf(q)] && !NOT_OWN.test(q); }
+    function persist(q) { return !!ent[q] && ent[q].persistable !== false; }
+    function attrs(q, n) {
+      var e = ent[q]; n = n || 0;
+      if (!e || n > 6) return [];
+      var g = typeof e.generalization === 'string' ? e.generalization : (e.generalization || {}).qualifiedName;
+      return (e.attributes || []).map(function (a) { return a.name; }).concat(attrs(g, n + 1));
+    }
+    var roles = (model.userRoles || []).map(function (r) { return { name: r.name, mods: r.moduleRoles || [] }; });
+    function entry(f) {
+      var allowed = f.allowedModuleRoles || [];
+      var holders = roles.filter(function (r) { return allowed.some(function (x) { return r.mods.indexOf(x) !== -1; }); }).map(function (r) { return r.name; });
+      var callers = uniq((f.calledBy || []).map(function (c) { return typeof c === 'string' ? c : c && (c.qualifiedName || c.name); })).slice(0, 6);
+      return [holders.length ? 'User roles that may run it: ' + holders.join(', ') + '.' : 'No user role may start it by itself.'].concat(callers.length ? ['Called from: ' + callers.join(', ') + '.'] : []);
+    }
+    function push(check, subject, theme, where, title, detail, fix, facts, rank) {
+      out.push({ check: check, subject: subject, theme: theme, where: where, title: hideLit(title), detail: hideLit(detail), fix: fix,
+        facts: facts.map(function (x) { return cut(hideLit(x), 300); }), rank: rank });
+    }
+
+    (model.microflows || []).forEach(function (f) {
+      var q = f && f.qualifiedName;
+      if (!own(q) || f.excluded === true || !f.graph) return;
+      var N = (f.graph.nodes || []).filter(function (n) { return n && !n.disabled; }), ed = f.graph.edges || [];
+      var by = {}, params = {}, src = {}, alias = {}, useOf = {}, val = {}, nx = {}, kids = {}, outE = {};
+      N.forEach(function (n) { by[n.id] = n; });
+      (f.parameters || []).forEach(function (p) { if (p && p.name) params[p.name] = p; });
+      function isParam(v) { return Object.prototype.hasOwnProperty.call(params, v); }
+      N.forEach(function (n) {
+        var a = n.action, p = n.props || {}, u = {};
+        useOf[n.id] = u;
+        function use(v) { if (v) u[v] = true; }
+        if (a === 'RetrieveAction' && p.out) src[p.out] = { how: /database/i.test(p.source || '') ? 'retrieve' : 'association', entity: str(p.outType || p.entity).replace(/^List of /, '') };
+        if (a === 'CreateChangeAction' && p.out) src[p.out] = { how: 'create', entity: p.entity };
+        if (n.kind === 'loop' && n.loop && n.loop.mode === 'list' && n.loop.iteratorVariable) alias[n.loop.iteratorVariable] = str(n.loop.listVariable).replace(/^\$/, '');
+        if (a === 'ListOperationsAction' && p.out) { var v0 = varsOf(n.meta)[0]; if (v0 && v0 !== p.out) alias[p.out] = v0; }
+        if (a === 'CommitAction' || a === 'DeleteAction' || a === 'RollbackAction') use(p.object);
+        if (a === 'ChangeAction' && p.commit !== 'No') use(p.object);
+        if (a === 'CreateChangeAction' && p.commit !== 'No') use(p.out);
+        if (a === 'ChangeAction' || a === 'CreateChangeAction') (n.fields || []).forEach(function (x) { if (x.association) varsOf(x.value).forEach(use); });
+        if (/CallAction$|ShowFormAction/.test(a || '')) { (n.fields || []).forEach(function (x) { varsOf(x.value).forEach(use); }); varsOf(n.meta).forEach(use); }
+        if (a === 'ChangeListAction' || a === 'ExportXmlAction' || a === 'DownloadFileAction') varsOf(n.meta).forEach(use);
+        if (n.kind === 'end') varsOf(n.returnValue).forEach(use);
+        if (n.kind === 'objectTypeDecision') use(n.variable);
+        if (a === 'CreateVariableAction' || a === 'ChangeVariableAction') { var k = p.out || p.object; if (k) val[k] = (val[k] || '') + ' ' + str(p.value); }
+      });
+      ed.forEach(function (e) { (nx[e.from] = nx[e.from] || []).push(e.to); (outE[e.from] = outE[e.from] || []).push(e); });
+      N.forEach(function (n) { if (n.parentId) (kids[n.parentId] = kids[n.parentId] || []).push(n.id); });
+      // What the steps reachable from a step use (a step inside a loop reaches the whole loop again).
+      function usedAfter(id0) {
+        var seen = {}, st = [id0], u = Object.assign({}, useOf[id0]);
+        while (st.length) {
+          var c = st.pop(), nd = by[c], go = (nx[c] || []).slice();
+          if (nd && nd.parentId) go.push(nd.parentId);
+          if (nd && nd.kind === 'loop' && c !== id0) go = go.concat(kids[c] || []);
+          go.forEach(function (g) { if (!seen[g]) { seen[g] = true; st.push(g); } });
+        }
+        Object.keys(seen).forEach(function (x) { Object.keys(useOf[x] || {}).forEach(function (y) { u[y] = true; }); });
+        return u;
+      }
+      function chain(v, k) { k = k || 0; return alias[v] && k < 6 ? [v].concat(chain(alias[v], k + 1)) : [v]; }
+      function origin(v) { var c = chain(v); for (var i = 0; i < c.length; i++) if (src[c[i]]) return src[c[i]]; return null; }
+      function entityOf(v) {
+        var o = origin(v);
+        if (o && o.entity) return o.entity;
+        var p = chain(v).filter(isParam).map(function (x) { return params[x]; })[0];
+        return (p && (p.entityQualifiedName || (p.type && p.type.entityQualifiedName))) || null;
+      }
+      var hit = { cond: [], copy: [], lost: [], query: [], fetch: [], enc: [] };
+
+      N.forEach(function (n) {
+        var p = n.props || {}, a = n.action;
+        if (n.kind === 'decision' && n.expression) constantHits(n.expression).forEach(function (h) { hit.cond.push('Decision "' + (n.caption || '…') + '" ' + h); });
+        if (a === 'ChangeAction' && p.commit === 'No' && (n.fields || []).length) {
+          var o = origin(p.object), c = chain(p.object);
+          if (o && o.how === 'retrieve' && persist(o.entity) && !c.some(isParam)) {
+            var u = usedAfter(n.id);
+            if (!c.some(function (x) { return u[x]; })) hit.lost.push('$' + p.object + ' (' + o.entity + ') is changed (' + n.fields.map(function (x) { return x.name; }).slice(0, 5).join(', ') + ') with commit No, and no later step on that path commits it, returns it or hands it on.');
+          }
+        }
+        if ((a === 'ChangeAction' || a === 'CreateChangeAction') && n.fields) {
+          var A = attrs(a === 'CreateChangeAction' ? p.entity : entityOf(p.object));
+          var S = n.fields.map(function (x) { return { n: x.name, m: /^\$(\w+)\/(\w+)$/.exec(str(x.value).trim()) || [] }; }).filter(function (x) { return x.m[2]; });
+          S.forEach(function (x) {
+            var same = S.filter(function (y) { return y.n === y.m[2] && y.m[1] === x.m[1]; }).length;
+            var tn = x.n.toLowerCase(), sn = x.m[2].toLowerCase();
+            if (x.n === x.m[2] || same < 2 || A.indexOf(x.m[2]) === -1 || /^(old|prev|parent|original|copy|source)/i.test(x.n) || tn.indexOf(sn) !== -1 || sn.indexOf(tn) !== -1) return;
+            if (S.some(function (y) { return y.n === x.m[2] && y.m[2] === x.n; })) return;
+            if (attrs(entityOf(x.m[1])).indexOf(x.n) === -1) return;
+            hit.copy.push(x.n + ' is set from $' + x.m[1] + '/' + x.m[2] + ', although ' + entityOf(x.m[1]) + ' has a ' + x.n + ' of its own; ' + same + ' other members of the step are copied to the same name.');
+          });
+        }
+        if (a === 'JavaActionCallAction') {
+          var t = str(p.target);
+          (n.fields || []).forEach(function (x) {
+            var v = str(x.value), one = /^\$(\w+)$/.exec(v.trim());
+            if (one && val[one[1]]) v = val[one[1]];
+            if (/execut\w*(query|statement|sql)|query/i.test(t) && !/oql/i.test(t) && /sql|query|statement/i.test(x.name)) {
+              var deep = v;
+              varsOf(v).forEach(function (y) { if (val[y]) deep += ' ' + val[y]; });
+              var re = /\$(\w+)(\/\w+)?/g, mm, pv = [], plain = deep.replace(/'[^']*'/g, '');
+              while ((mm = re.exec(plain))) if (isParam(mm[1])) pv.push('$' + mm[1] + (mm[2] || ''));
+              pv = uniq(pv);
+              if (pv.length) hit.query.push(t + ' runs a statement that holds ' + pv.slice(0, 6).join(', ') + ', joined as text.');
+            }
+            if (/url/i.test(x.name) && /url|download|fetch/i.test(t)) {
+              var fromInput = /^\s*(trim\()?\$/.test(v) ? varsOf(v).filter(function (y) { return chain(y).some(isParam); }) : [];
+              if (fromInput.length) hit.fetch.push(t + ' opens the address in ' + v + ', which comes in with the call.');
+            }
+          });
+        }
+        if (a === 'MicroflowCallAction' && /Encrypt$/i.test(p.target || '') && !/Decrypt/i.test(p.target) && p.out) (n.fields || []).forEach(function (x) {
+          var mm = /^\$(\w+)\/(\w+)$/.exec(str(x.value).trim());
+          if (mm) N.forEach(function (c) {
+            if (c.action === 'ChangeAction' && (c.props || {}).object === mm[1]) (c.fields || []).forEach(function (y) {
+              if (y.name === mm[2] && varsOf(y.value).indexOf(p.out) !== -1) hit.enc.push(mm[2] + ' of $' + mm[1] + ' is encrypted from its own stored value and written back.');
+            });
+          });
+        });
+      });
+      // An error path: followed to its end; a step that does something (not a retrieve, list or close) leaves a trace.
+      ed.forEach(function (e) {
+        var b = by[e.from];
+        if (!e.isError || !b || !ERROR_FROM.test(b.action || '')) return;
+        var cur = by[e.to], k = 0, trace = false;
+        while (cur && k++ < 25) {
+          if ((cur.action && !KEPT_ON_ERROR[cur.action]) || cur.kind === 'errorEvent') { trace = true; break; }
+          if (cur.kind === 'end') { if (cur.returnValue && !/^empty$/.test(cur.returnValue.trim())) trace = true; break; }
+          var o2 = outE[cur.id] || [];
+          cur = o2.length ? by[o2[0].to] : null;
+        }
+        if (!trace) {
+          var M = modOf(q);
+          if (!silent[M]) { silent[M] = []; silentMods.push(M); }
+          silent[M].push([q, b.title || b.action]);
+        }
+      });
+
+      var facts = entry(f);
+      function one(k, check, theme, title, why, fix, rank) {
+        var h = uniq(hit[k]);
+        if (!h.length) return;
+        push(check, q, theme, [q], title, h.map(function (x) { return x.replace(/[.\s]*$/, '.'); }).join(' ') + ' ' + why, fix, h.concat(facts), rank);
+      }
+      one('query', 'flow-query-input', 'access', q + ' joins values from its input into a database statement', 'Whoever can call the flow with an object of their own can change the statement or ask for other people\'s records. The model does not show what the other side checks.', 'Pass the values as typed parameters of the query, and take the key from the signed-in account or compare it with it.', 1);
+      one('fetch', 'flow-fetch-input', 'access', q + ' lets the server open an address that comes in with the call', 'The server can reach addresses the caller cannot, inside the network too, and hands the answer back.', 'Allow only addresses of a fixed list of hosts, and take the address from the stored record, not from the object the client sends.', 2);
+      one('enc', 'flow-encrypt-again', 'logic', q + ' encrypts a value that may be encrypted already', 'A second save of the same record encrypts the encrypted text, and whoever decrypts it once gets a wrong value.', 'Encrypt only a newly typed value (a separate field), or skip a value that carries the mark of an encrypted text.', 2);
+      one('lost', 'flow-change-lost', 'logic', q + ' changes a stored record and never saves it', 'The change is lost when the flow ends, while the caller may be told it was made.', 'Commit the object in this flow, or remove the change.', 1);
+      one('copy', 'flow-copy-crossed', 'logic', q + ' fills a member from a member of another name', 'In a step that copies member by member this is usually a slip, and the target keeps a wrong value.', 'Copy the member of the same name, or say in the documentation why another is meant.', 2);
+      one('cond', 'flow-condition-constant', 'logic', q + ' has a decision that checks nothing, or not what it names', 'What the decision was meant to stop or to check passes unnoticed.', 'Write the missing comparison, or remove the decision.', 2);
+    });
+
+    silentMods.forEach(function (M) {
+      var L = silent[M], flows = uniq(L.map(function (x) { return x[0]; }));
+      push('flow-error-silent', M, 'silent', flows.slice(0, 12), M + ': ' + flows.length + ' flow' + (flows.length > 1 ? 's end' : ' ends') + ' an error path without a trace',
+        'These flows catch an error and end with no log line, no message and no state: ' + flows.join(', ') + '. Nobody learns that the step failed.',
+        'Log the error with its message, and return or store that the step failed.', L.slice(0, 12).map(function (x) { return x[0] + ': error path of ' + x[1] + '.'; }), 3);
+    });
+
+    var excludedDoc = {};
+    (model.documents || []).forEach(function (d) { if (d && d.excluded) excludedDoc[d.qualifiedName || d.module + '.' + d.name] = true; });
+    (model.publishedServices || []).forEach(function (s) {
+      if (!s || !own(s.qualifiedName) || s.excluded === true || excludedDoc[s.qualifiedName] || /rest|odata/i.test(s.kind || '')) return;
+      if (!(s.authentication || []).some(function (x) { return /^none$/i.test(x); })) return;
+      push('service-open', s.qualifiedName, 'access', [s.qualifiedName], s.qualifiedName + ' (web service) requires no authentication',
+        'The published web service ' + s.qualifiedName + ' has its authentication set to None: whoever reaches the address can call its operations without signing in.',
+        'Require user name and password (or a custom check) on the service and give the caller an account of its own.',
+        ['Authentication: None.'].concat((s.exposes || []).length ? ['Operations: ' + s.exposes.slice(0, 8).join(', ') + '.'] : []), 1);
+    });
+    return out;
+  }
+
   // ---------- the whole list ----------
   // → { risks: [R], notChecked: [{ check, text, where }], counts: { risks, findings, notes, P1, P2, P3, byCheck: { check: n } } }
   // R = { id, check, register: 'finding' | 'note', level, theme, title, detail, fix, where[], key?, recipe }
@@ -1704,6 +1983,11 @@
       add(x.check, x.subject, 'quality', null, 'logic', x.title, x.detail, x.fix, x.where);
     });
 
+    // MXS-419: leads in the application's own flows, and web services with no sign-in.
+    flowLeads(model).forEach(function (x) {
+      add(x.check, x.subject, 'lead', null, x.theme, x.title, x.detail, x.fix, x.where, null, { facts: x.facts, rank: x.rank });
+    });
+
     // Rules MxScout could not follow (accessrule.js): not checked, said so.
     if (W.MxAccessRule && W.MxAccessRule.unfollowed) W.MxAccessRule.unfollowed(model).forEach(function (u) {
       notChecked.push({ check: 'access-rule', text: u.qualifiedName + ' — the rule for ' + u.moduleRole + ': ' + u.label, where: [u.qualifiedName] });
@@ -2001,5 +2285,5 @@
     return null;
   }
 
-  window.MxSecRisks = { CHECKS: CHECKS, RULES: RULES, check: check, of: of, live: live, part: part, withdrawn: withdrawn, unchecked: unchecked, checkOf: checkOf, settings: settings, passwordVerdict: passwordVerdict, riskId: riskId, slug: slug, idOf: idOf, recipeText: recipeText, leadHash: leadHash, markLeads: markLeads, VERDICTS: VERDICTS };
+  window.MxSecRisks = { CHECKS: CHECKS, LEAD_CHECKS: LEAD_CHECKS, RULES: RULES, check: check, of: of, live: live, part: part, withdrawn: withdrawn, unchecked: unchecked, checkOf: checkOf, settings: settings, passwordVerdict: passwordVerdict, riskId: riskId, slug: slug, idOf: idOf, recipeText: recipeText, leadHash: leadHash, markLeads: markLeads, VERDICTS: VERDICTS };
 })();
