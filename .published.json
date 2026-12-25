@@ -5,8 +5,8 @@
   "MxScout/skills/mendix-change-proposal": "2251d4ac4123b8dbac562795875ed6a5e06ab21775fd74a1d24a4c9bb12eb1ef",
   "MxScout/skills/mendix-testcases": "7ce2e3ed5354c51d8b5549b0f354f275ff58b87fe7cbd9041227f49eac78803a",
   "MxScout/skills/mxscout-project": "8a7a9acbf7af340f9fac90e3622a1866f99055ad887e27c018c3979ed7c8a421",
-  "Tandem/skills/mendix/mxcraft-model": "c5b1082bb60c7874723837b0b26e16bbc6649e20ec6843799298d23e8d2bb1cf",
-  "Tandem/skills/mendix/mxcraft-workflow": "5917eb40d92f89729fb47ee37e6b0ba62369b96440895cee16aa7a757fc79853",
+  "Tandem/skills/mendix/mxcraft-model": "65f3a9c2edc067e2f1eec508ba72c5945e7ca855da2c2d52d0292b39925bf31b",
+  "Tandem/skills/mendix/mxcraft-workflow": "01dcedd9e24a2b10ca44b55d5c7cf0ca3002286209d8e5bb67e2458df43db62e",
   "Tandem/skills/mendix/mxcraft-theme-scss": "9084f4f95663fd9b00678d44b78e4686165827d663ad69286ac1299f1a8bb29e",
   "Tandem/skills/tandem": "6dfc537d14f286bc0ea64fdc6a6cac8c959870a697fd212cff24ee78b7653905",
   "Tandem/skills/sprinter": "32494b71d5c51dea2c8f6c52b61d6d62ad9cb16e936d449aef0568a8001aca75",
@@ -16,7 +16,7 @@
   "MxScout/skills/mendix-plan": "ca1b230f5c9d41b76fc8d554b61205848974a15de7878615fea544375c0cc0cb",
   "MxScout/skills/mendix-nightly": "85bbc9b3cf6c4d92f1e4efe78561f6889bfe9d09546c43f799bc14827b347449",
   "MxScout/skills/mendix-comments": "689510285cd10072a8469115eb653d3ae8f75b0e52e0f3d0d3e629ff7c576b0f",
-  "MxScout/skills/mendix-risk": "7b07a13753bb9a54a8d5ec7239a2f4d3184e2900a9b3abd74c0695993407f6a0",
+  "MxScout/skills/mendix-risk": "d71ef0fb9d4d92da1e9552fdd893836089e4d0879ed2debb051e96a5a6d6ffed",
   "MxScout/skills/mendix-compare": "07dcffe77072298bc98989207582c1e3f7699bf151b29359e3d5e570cd91785a",
   "MxScout/skills/mendix-regression": "aa3da7f74d375fdb722f706777cb02391d17c3a86372e3fc241f3a25572ddf77"
 }
