@@ -16,6 +16,7 @@ mendix-regression	active	Skills/mendix/mendix-regression	Opus skill (model: opus
 mendix-nightly	active	MxCore/skills/mendix-nightly	Mx Core is the source (2026-12-04); was Skills/mendix/mendix-nightly
 mendix-comments	active	MxCore/skills/mendix-comments	Mx Core is the source (2026-12-04); was Skills/mendix/mendix-comments
 mendix-risk	active	MxCore/skills/mendix-risk	Mx Core is the source (2026-12-04); was Skills/mendix/mendix-risk
+mendix-fix-plan	active	MxCore/skills/mendix-fix-plan	Mx Core is the source, new (2026-12-25)
 mendix-compare	active	Skills/mendix/mendix-compare	what changed lately and one flow before and after as one page, read with read_skill name compare
 mxscout-project	active	MxCore/skills/mxscout-project	Mx Core is the source (2026-12-04); was Skills/mendix/mxscout-project
 mendix-docs	active	MxCore/skills/mendix-docs	Mx Core is the source (2026-12-04); was Skills/mendix/mendix-docs
