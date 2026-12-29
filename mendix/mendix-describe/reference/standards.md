@@ -6,7 +6,7 @@ What MxScout finds wrong in a Mendix model, turned into how to build it right. E
 
 **How to use it.** Refining a story that changes the model: name the standards it touches by id (for example 'anon', 'scope-write', 'conv-microflow-prefix'), and build to them. Fixing a risk MxScout reported: the part of its id after 'mx-' and before the subject is the entry to read.
 
-Four parts: **Checked by MxScout** (66 standards, one per check, under the check’s id), **Checked by Mx Core** (8, leads only `mxcore risks` gives), **Judged by an agent** (8, no check) and **Conventions** (7, no check).
+Four parts: **Checked by MxScout** (66 standards, one per check, under the check’s id), **Checked by Mx Core** (17, leads only `mxcore risks` gives), **Judged by an agent** (8, no check) and **Conventions** (7, no check).
 
 **Old ids.** A risk, a decision or a story may still carry them: `guard-same-entity` → `object-swap` · `access-rule` → no standard any more · `logic-note` → `shape-error-handler` · `judged-commit-in-loop` → `perf-commit-in-loop`.
 
@@ -60,14 +60,14 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 | `shape-flow-size` | Microflow too large to read | P3 | none | — |
 | `shape-error-handler` | Service or Java call with no error handler | P2, P3 | none | — |
 | `naming-prefix` | Name that breaks the prefix convention | P3 | none | — |
-| `admin-wide-access` | Administrator roles reach almost everything | P2 | LCNC-SEC-02 | — |
+| `admin-wide-access` | What the administrator roles reach | P2 | LCNC-SEC-02 | — |
 | `access-self-grant` | A role may write the association its own access is scoped by | P2 | LCNC-SEC-02 | — |
 | `guard-scope-set` | A client-callable flow sets a scope association without looking at the caller | — | LCNC-SEC-02 | — |
 | `scope-delete-state` | A delete right that does not name the state | — | LCNC-SEC-02 | — |
 | `guard-account-param` | An account from the client is changed, or gets objects made for it | — | LCNC-SEC-01 | — |
 | `role-manages-no-pages` | A role that manages users and has no pages | P2 | LCNC-SEC-01 | — |
 | `services-many-modules` | One user role opens the published services of several modules | P3 | LCNC-SEC-04 | — |
-| `guard-auth-loose` | An authentication microflow that matches a secret loosely | — | LCNC-SEC-01 | — |
+| `guard-auth-loose` | An authentication microflow that matches a secret loosely, or never reads whether the account is active | — | LCNC-SEC-01 | — |
 | `guard-sub-callable` | A sub-microflow the client can call, that stores or sends | — | LCNC-SEC-02 | — |
 | `guard-sub-role-excluded` | A sub-microflow run for a role its allowed roles leave out | — | LCNC-SEC-02 | — |
 | `access-text-open` | A text or file store read in full | — | LCNC-SEC-03 | — |
@@ -143,9 +143,9 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 
 ### `service-open` — Published service with nothing in front of it
 
-*finding or worth knowing · P1 or P3 · access · LCNC-SEC-04 · no Mendix code · risk id `mx-service-open-<service>`*
+*finding or worth knowing or lead (not a risk: for the risk skill) · P1 or P3 · access · LCNC-SEC-04 · no Mendix code · risk id `mx-service-open-<service>`*
 
-**What is wrong.** A published REST, OData or web service has no list of allowed module roles, no authentication and no authentication microflow. A finding, P1, when the service belongs to the application’s own modules and one of its REST operations runs a microflow that commits, deletes or calls out, itself or in what it calls: whoever knows the address changes data without signing in. Worth knowing, P3, when its operations only read, for an OData or web service, and for a Marketplace module’s own service (a sign-in callback).
+**What is wrong.** A published REST, OData or web service has no list of allowed module roles, no authentication and no authentication microflow. A finding, P1, when the service belongs to the application’s own modules and one of its REST operations runs a microflow that commits, deletes or calls out, itself or in what it calls: whoever knows the address changes data without signing in. Worth knowing, P3, when its operations only read, for an OData or web service, and for a Marketplace module’s own service (a sign-in callback). An operation that compares a text of the request with a constant before it stores is not counted. When every one that stores does so, a lead names the constant and says whether the model holds its value: that key is then all that stands in front. A lead as well for a web service (SOAP) with no authentication.
 
 **Build it this way.** Every published REST, OData and web service has authentication and names the module roles allowed to call it. A REST service takes an OIDC access token first (the authentication microflow of the OIDC module); with no identity provider, an API key checked in one authentication microflow that returns a technical user, not in each operation. A service meant for anyone is published for the anonymous role on purpose, and gives it only what it publishes.
 
@@ -286,11 +286,11 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 
 *lead (not a risk: for the risk skill) or cleanup list (not a risk) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-access-unwritten-model`*
 
-**What is wrong.** A module role may write, create or delete an entity, and no input on its pages, no New or Delete button and no flow that runs with its rights does.
+**What is wrong.** A module role may write, create or delete an entity, and no input on its pages, no New or Delete button and no flow that runs with its rights does. Or they do, on every row, while the role keeps at least half of the entities it may change to its own rows.
 
 **Build it this way.** Give write, create and delete only where a page, a button or a flow the role runs uses them; read-only is the default.
 
-**Fix an existing model.** Take the unused write, create and delete rights off the rule.
+**Fix an existing model.** Take the unused write, create and delete rights off the rule, or give it the XPath of the rows the role works on.
 
 **Source.** [Access Rules](https://docs.mendix.com/refguide/access-rules/) · MxScout `public/accessuse.js`
 
@@ -334,7 +334,7 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-guard-escalation-<microflow>-<entity>-<step>-<why>`*
 
-**What is wrong.** A microflow with Apply entity access off, which a role that does not administer the application may call, changes, creates or deletes a persistable entity either BEYOND that role’s own rules (it holds no such right at all: write none, no delete, a member outside Read, Write) or PAST the XPath that keeps its rules to its own rows — and no decision on the way to the step compares the object with the signed-in user. The flow then does for the caller what no rule of its own allows, on anybody’s object, whatever any page shows or hides. It is read only for a flow a page, snippet or nanoflow offers, so strict mode does not change it. P1 when the step deletes, or when what it writes is a credential or an account; P2 otherwise. To verify when something MxScout cannot read stands in front of the step — a rule, a Java action, a flow deeper than it follows — or when no page, snippet or nanoflow offers the flow at all. Apply entity access off is NOT a risk on its own: most Mendix developers switch it off on purpose, and a step every calling role may take anyway is reported as nothing. Past the XPath it is a lead only when the protected object is not itself handed in under a read XPath that excludes other people’s rows, that is when the flow takes readable handles and fetches the protected rows itself; beyond the rules it stays as it is.
+**What is wrong.** A microflow with Apply entity access off, which a role that does not administer the application may call, changes, creates or deletes a persistable entity either BEYOND that role’s own rules (it holds no such right at all: write none, no delete, a member outside Read, Write) or PAST the XPath that keeps its rules to its own rows — and no decision on the way to the step compares the object with the signed-in user. The flow then does for the caller what no rule of its own allows, on anybody’s object, whatever any page shows or hides. It is read only for a flow a page, snippet or nanoflow offers, so strict mode does not change it. P1 when the step deletes, or when what it writes is a credential or an account; P2 otherwise. To verify when something MxScout cannot read stands in front of the step — a rule, a Java action, a flow deeper than it follows — or when no page, snippet or nanoflow offers the flow at all. Apply entity access off is NOT a risk on its own: most Mendix developers switch it off on purpose, and a step every calling role may take anyway is reported as nothing. Past the XPath it is a lead only when the protected object is not itself handed in under a read XPath that excludes other people’s rows, that is when the flow takes readable handles and fetches the protected rows itself; beyond the rules it stays as it is. A third reason, wider-write: the role holds the right on some rows only (its own, its team’s) and reads more rows than those, so the flow makes the change on rows the role’s own rules leave out; when the flow has another guard lead already, this is a fact on it. A stored object the flow reaches from a non-persistable helper the page fills, over an association the role may write, counts as handed over by the client, and for it only a decision about that very object is a check.
 
 **Build it this way.** A microflow with Apply entity access off carries the check the access rule would have made: before it changes, creates or deletes an object it was handed, a decision compares that object with $currentUser, or the object is fetched with the role’s own XPath instead of taken from the caller. Where the role should hold the right outright, give it the right and switch Apply entity access on, so the access rule is the one place that decides.
 
@@ -358,11 +358,11 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-service-op-unscoped-<microflow>`*
 
-**What is wrong.** A published REST operation runs a microflow that does not apply entity access and fetches a persistable entity by a value the request itself carries (an id, a number, a key), while no decision in it compares that object with the user the service authenticated: whoever the service lets in reads or changes anybody’s object by guessing a key. P1 when the operation deletes, or when the entity is an account. The sibling operations of the same service that DO compare are the evidence that it was meant to be checked; where none of them does, it is to verify — the service may be open on purpose.
+**What is wrong.** A published REST or SOAP operation runs a microflow that does not apply entity access and fetches a persistable entity by a value the request itself carries (an id, a number, a key), while no decision in it compares that object with the user the service authenticated: whoever the service lets in reads or changes anybody’s object by guessing a key. A SOAP service names no roles, the operation’s microflow does: one that only another system may call is listed when it writes accounts, not for finding by a key. P1 when the operation deletes, or when the entity is an account. The sibling operations of the same service that DO compare are the evidence that it was meant to be checked; where none of them does, it is to verify — the service may be open on purpose.
 
 **Build it this way.** Every published operation that takes a key from the request compares what it fetched with the authenticated user before it is read or changed — or fetches it with an XPath that names that user, so a key that is not theirs finds nothing. The operation’s own microflow carries that check; the service’s role list says who may call it, not whose data they may reach.
 
-**Fix an existing model.** In the operation’s microflow, after the object is fetched, add a decision that compares it with the authenticated user and answer with an error when it does not belong to them; or give that Retrieve an XPath that also names the user.
+**Fix an existing model.** In the operation’s microflow, after the object is fetched, add a decision that compares it with the authenticated user and answer with an error when it does not belong to them; or give that Retrieve an XPath that also names the user. Where another system writes accounts, name the roles it may give and refuse any other, and an account that holds one.
 
 **Source.** [Published REST Services](https://docs.mendix.com/refguide/published-rest-services/) · [XPath Constraints](https://docs.mendix.com/refguide/xpath-constraints/) · [Implementing Best Practices for App Security](https://docs.mendix.com/howto/security/best-practices-security/) · MxScout `public/guards.js`
 
@@ -642,11 +642,11 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 
 **Source.** [Naming Convention Best Practices](https://docs.mendix.com/refguide/naming-convention-best-practices/) · MxScout `public/perfrisks.js`
 
-### `admin-wide-access` — Administrator roles reach almost everything
+### `admin-wide-access` — What the administrator roles reach
 
 *finding · P2 · access · LCNC-SEC-02 · no Mendix code · risk id `mx-admin-wide-access-project`*
 
-**What is wrong.** The application’s administrator roles — the one App Security names, one that may assign every user role, and one that gives users its own role and opens the pages that show accounts — read, change and delete almost every entity with no XPath and hand out roles. Every other check leaves them out because that reach is their job; this one says it once, per project, with each role’s reach. Not the built-in administrator account or its password: every environment sets its own.
+**What is wrong.** The application’s administrator roles — the one App Security names, one that may assign every user role, and one that gives users its own role and opens the pages that show accounts — read, change and delete entities with no XPath, often almost all of them, and hand out roles. Every other check leaves them out because that reach is their job; this one says it once, per project, with how many of the application’s own entities each role reads in full. Not the built-in administrator account or its password: every environment sets its own.
 
 **Build it this way.** An administrator role is held by the few people who administer the application, carries only the module roles it needs, and day-to-day work runs on narrower roles.
 
@@ -656,9 +656,9 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 
 ### `access-self-grant` — A role may write the association its own access is scoped by
 
-*finding · P2 · access · LCNC-SEC-02 · no Mendix code · risk id `mx-access-self-grant-<entity>-<association>`*
+*finding or lead (not a risk: for the risk skill) · P2 · access · LCNC-SEC-02 · no Mendix code · risk id `mx-access-self-grant-<entity>-<association>`*
 
-**What is wrong.** An access rule held by a role that does not administer the application gives write on an association, with no XPath keeping it to the role’s own rows, while another rule of the same role keeps its rows to the signed-in user BY that association. The role can set the association to itself on any object and so make itself the owner of anybody’s rows.
+**What is wrong.** An access rule held by a role that does not administer the application gives write on an association, with no XPath keeping it to the role’s own rows, while another rule of the same role keeps its rows to the signed-in user BY that association. The role can set the association to itself on any object and so make itself the owner of anybody’s rows. A lead when the association ends at another entity than an account; when the rule keeps the rows to the user by a link it also lets the role change, so a row can be handed to another unit; and when everybody on a list of people may change that list, or delete the row, while the owner has a rule of their own.
 
 **Build it this way.** An association that decides whose rows are whose is set only by a microflow that checks who may set it, or only on the role’s own row; no rule gives write on it to the role it scopes.
 
@@ -726,15 +726,15 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 
 **Source.** [Published REST Services](https://docs.mendix.com/refguide/published-rest-services/) · [User Roles](https://docs.mendix.com/refguide/user-roles/) · MxScout `public/secrisks.js`
 
-### `guard-auth-loose` — An authentication microflow that matches a secret loosely
+### `guard-auth-loose` — An authentication microflow that matches a secret loosely, or never reads whether the account is active
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-01 · no Mendix code · risk id `mx-guard-auth-loose-<microflow>`*
 
-**What is wrong.** The authentication microflow of a published service tests a credential with find, contains or starts-with: a request that carries the secret anywhere inside a longer value passes. A lead.
+**What is wrong.** The authentication microflow of a published service tests a credential with find, contains or starts-with: a request that carries the secret anywhere inside a longer value passes. Or one of the application’s own hands back an account and reads nowhere, in itself or in the microflows it calls, whether that account is active or blocked; the model does not show whether the server refuses such an account itself. When it compares the key with a text attribute no flow encrypts or hashes, a fact says so. A lead.
 
-**Build it this way.** An authentication microflow compares a credential exactly, on the whole header or field that carries it, and refuses an empty one.
+**Build it this way.** An authentication microflow compares a credential exactly, on the whole header or field that carries it, refuses an empty one, and hands back only an account that is active and not blocked. The key of a service is stored as a hash, never as it was typed.
 
-**Fix an existing model.** Compare the credential with = on the whole value, and refuse an empty one.
+**Fix an existing model.** Compare the credential with = on the whole value, and refuse an empty one; ask for an active account that is not blocked in the XPath that fetches it; keep a hash of the key and compare with the hash.
 
 **Source.** [Published REST Services](https://docs.mendix.com/refguide/published-rest-services/) · MxScout `public/guards.js`
 
@@ -742,7 +742,7 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-02 · no Mendix code · risk id `mx-guard-sub-callable-<microflow>`*
 
-**What is wrong.** A microflow other microflows call, which a page, nanoflow or published URL also calls from the client, commits, deletes or calls out, takes parameters and names no current user: from the browser’s console it runs with whatever arguments the caller gives. With strict mode on it is a lead only when other microflows call it and a page, nanoflow or published URL calls it as well (without that its allowed roles are flow-roles-unused); with strict mode off the browser may call any microflow its roles allow by name, so it is a lead also when only microflows call it or nothing does.
+**What is wrong.** A microflow other microflows call, which a page, nanoflow or published URL also calls from the client, commits, deletes or calls out, takes parameters and names no current user: from the browser’s console it runs with whatever arguments the caller gives. With strict mode on it is a lead only when other microflows call it and a page, nanoflow or published URL calls it as well (without that its allowed roles are flow-roles-unused); with strict mode off the browser may call any microflow its roles allow by name, so it is a lead also when only microflows call it or nothing does; one nothing calls, such as an old copy, also without parameters. The commit may sit one level down: a flow other microflows call hands a stored object it was given to a microflow that commits it, with a member set on the way, for a role that may neither delete nor write all of what it reads of that entity.
 
 **Build it this way.** A microflow the client can call compares what it is handed with $currentUser before it stores or sends; a microflow only other microflows call has no allowed roles, or the app runs with strict mode on.
 
@@ -766,7 +766,7 @@ Four parts: **Checked by MxScout** (66 standards, one per check, under the check
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-03 · no Mendix code · risk id `mx-access-text-open-<entity>`*
 
-**What is wrong.** A stored entity that is a file document, or has a String of unlimited length or 1000+ characters named like content, body, description, text, message, comment, note or subject, is read by a non-administrator through a rule with no XPath: whatever anyone writes into it is readable by all of them. A lead, ranked first among the entities read in full.
+**What is wrong.** A stored entity that is a file document, or has a String of unlimited length or 1000+ characters named like content, body, description, text, message, comment, note or subject, its own or inherited, is read by a non-administrator through a rule with no XPath, or through one that names the user and lets other rows through by a branch of its “or”: whatever anyone writes into those rows is readable by all of them. A lead, ranked first among the entities read in full.
 
 **Build it this way.** A text or file store is read by the rule of what it belongs to: an XPath that follows its owner, the way the owner’s rule does.
 
@@ -893,8 +893,17 @@ Leads worked out by `engines/risks/coreleads.js`, in `security.leads` of `mxcore
 | `flow-or-caller` | Permission condition true without the caller | — | LCNC-SEC-02 | — |
 | `delete-cascade` | Delete that takes records the role may not delete | — | LCNC-SEC-02 | — |
 | `copy-wider` | Protected text copied to where every row is read | — | LCNC-SEC-03 | — |
+| `access-flag-missing` | Flag that keeps rows from one role and not from another | — | LCNC-SEC-03 | — |
 | `mail-client-address` | Mail address taken from the client | — | LCNC-SEC-01 | — |
 | `role-name-unknown` | User role that does not exist, named in the logic | — | LCNC-SEC-05 | — |
+| `flow-empty-used` | Object used where the flow found it empty | — | LCNC-SEC-05 | — |
+| `flow-loop-endless` | Loop that may never end | — | LCNC-SEC-05 | — |
+| `flow-retry-unbounded` | Retry after an error with no end | — | LCNC-SEC-05 | — |
+| `flow-state-after-save` | State before a save asked about after it | — | LCNC-SEC-05 | — |
+| `flow-error-answer-kept` | Error code kept in the answer after the data is stored | — | LCNC-SEC-05 | — |
+| `flow-cut-wrong` | One text measured, another one or the wrong end cut | — | LCNC-SEC-05 | — |
+| `flow-text-too-long` | Text longer than the field it goes into | — | LCNC-SEC-05 | — |
+| `flow-response-dropped` | Error answer of a service that is never sent | — | LCNC-SEC-05 | — |
 | `upload-no-limit` | Upload that takes any file | — | LCNC-SEC-06 | — |
 
 ### `object-swap` — Object swapped by the client
@@ -957,6 +966,18 @@ Leads worked out by `engines/risks/coreleads.js`, in `security.leads` of `mxcore
 
 **Source.** [Module Security](https://docs.mendix.com/refguide/module-security/) · Mx Core `engines/risks/coreleads.js`
 
+### `access-flag-missing` — Flag that keeps rows from one role and not from another
+
+*lead (not a risk: for the risk skill) · access · LCNC-SEC-03 · no Mendix code · risk id `mx-access-flag-missing-<entity>`*
+
+**What is wrong.** A yes/no member (Released, Withheld) hides rows in one place and not in the next: the read rule of one role asks for it and the rule of a narrower role does not, an archive with the same member has no rule that asks for it, or only a microflow checks it.
+
+**Build it this way.** A member that hides rows stands in the XPath of every role that must not see them, on the entity and on its archive or copy; a filter on a page and a decision in a microflow only choose what is shown.
+
+**Fix an existing model.** Add the condition to the read rules that lack it, or say in the documentation of the rule that the role may see its rows in every state.
+
+**Source.** [Access Rules](https://docs.mendix.com/refguide/access-rules/) · [XPath Constraints](https://docs.mendix.com/refguide/xpath-constraints/) · Mx Core `engines/risks/coreleads.js`
+
 ### `mail-client-address` — Mail address taken from the client
 
 *lead (not a risk: for the risk skill) · access · LCNC-SEC-01 · no Mendix code · risk id `mx-mail-client-address-<microflow>`*
@@ -980,6 +1001,102 @@ Leads worked out by `engines/risks/coreleads.js`, in `security.leads` of `mxcore
 **Fix an existing model.** Use the name of the role that exists, or take the branch out.
 
 **Source.** [User Roles](https://docs.mendix.com/refguide/user-roles/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-empty-used` — Object used where the flow found it empty
+
+*lead (not a risk: for the risk skill) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-flow-empty-used-<flow>`*
+
+**What is wrong.** A decision finds an object empty, and on that branch the flow opens a page with it, hands it to another flow, changes it, stores it or returns it, often just after it created or retrieved the object it should have used: the page opens empty, the called flow or the caller gets nothing.
+
+**Build it this way.** On the branch where an object is empty a flow uses only what it created or retrieved there, and both branches hand on the same thing: the object that was found, or the one made in its place.
+
+**Fix an existing model.** Use the object that was created or retrieved on that branch, or end the branch before the step.
+
+**Source.** [Decision](https://docs.mendix.com/refguide/decision/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-loop-endless` — Loop that may never end
+
+*lead (not a risk: for the risk skill) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-flow-loop-endless-<flow>`*
+
+**What is wrong.** A loop, a While or one drawn with arrows, has a way out that may never come: nothing in it changes what the way out reads, the way out hangs on switches of a record that may all be off, it counts by a stored number nobody checks for zero, or it asks a service the same question with no count and no wait. The flow then never ends and holds whoever waits for it: the user, a queue, a scheduled event.
+
+**Build it this way.** Every loop has an end of its own: a step in it moves what the way out reads, and a count with a limit ends it when that does not happen. A stored value a loop depends on is checked before the loop starts, by a validation rule or a decision.
+
+**Fix an existing model.** Count the rounds and leave the loop at a limit, refuse the value that never lets it end before it starts, and wait between two questions to a service.
+
+**Source.** [Loop](https://docs.mendix.com/refguide/loop/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-retry-unbounded` — Retry after an error with no end
+
+*lead (not a risk: for the risk skill) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-flow-retry-unbounded-<module>`*
+
+**What is wrong.** The error path of a step leads back to the same step, nothing on the way counts the tries, and the model shows a cause that lasts: a text longer than the member it goes into, or a lookup that asks for more than the unique member holds, so the record is there and is never found. The flow never ends and holds whoever waits for it.
+
+**Build it this way.** A retry is for an error that can pass (two people save at once): it is counted, it stops after a few tries, and the last error is logged and handed on. A lookup before a create asks for exactly the members the unique rule names.
+
+**Fix an existing model.** Count the tries and stop after a few, cut or refuse a text that does not fit its member, and look the record up by the unique member alone.
+
+**Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-state-after-save` — State before a save asked about after it
+
+*lead (not a risk: for the risk skill) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-flow-state-after-save-<flow or module>`*
+
+**What is wrong.** A flow asks about the state before a save once the save is done: isNew() on an object every way has committed already, or the old version read back from the database after the new one was stored. The answer is always the same, so a branch never runs: a follow-up step is skipped, or the caller is told “updated” about a new record.
+
+**Build it this way.** What was there before a save is read before the save, and kept in a variable.
+
+**Fix an existing model.** Move the question, or the retrieve of the old version, in front of the commit, also in the flow that calls this one.
+
+**Source.** [Committing Objects](https://docs.mendix.com/refguide/committing-objects/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-error-answer-kept` — Error code kept in the answer after the data is stored
+
+*lead (not a risk: for the risk skill) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-flow-error-answer-kept-<flow>`*
+
+**What is wrong.** A service makes its answer with an error code (4xx or 5xx), stores data and returns the same answer with the code unchanged: the caller is told the call failed although the data is stored, and sends it again or raises an alarm.
+
+**Build it this way.** An answer says success only when the work is done, and an error only when it is not: the success code is set on every way that ends after the data is stored.
+
+**Fix an existing model.** Set the success code after the last save, on every way to the return.
+
+**Source.** [Published REST Operation](https://docs.mendix.com/refguide/published-rest-operation/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-cut-wrong` — One text measured, another one or the wrong end cut
+
+*lead (not a risk: for the risk skill) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-flow-cut-wrong-<flow>`*
+
+**What is wrong.** An expression measures one text and cuts another, or keeps what stands behind the limit instead of what stands in front of it (substring with a start and no length): the wrong text, or the wrong part of it, is stored or sent.
+
+**Build it this way.** A text is cut by the expression that measures it, from its start: if length($Text) > 200 then substring($Text, 0, 200) else $Text.
+
+**Fix an existing model.** Name the same text in both places, and give substring the start 0 and the length.
+
+**Source.** [Microflows](https://docs.mendix.com/refguide/microflow/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-text-too-long` — Text longer than the field it goes into
+
+*lead (not a risk: for the risk skill) · logic · LCNC-SEC-05 · no Mendix code · risk id `mx-flow-text-too-long-<entity>`*
+
+**What is wrong.** A flow fills a short text attribute from a text that may be longer: a message of another system, a row of a file, another entity. Mendix does not cut it. The step that sets the attribute fails (“has a maximum length of 10, tried setting a value of length 11”; in a nanoflow only the next call to the server does), and the import, the call or the save it belongs to stops there.
+
+**Build it this way.** An attribute is as long as the longest text it is given. A text from outside is measured where it comes in, and whoever sent it is told.
+
+**Fix an existing model.** Make the attribute longer, or check length() in front of the step and refuse the text with a message; cut it only where the rest does not matter.
+
+**Source.** [Attributes](https://docs.mendix.com/refguide/attributes/) · Mx Core `engines/risks/coreleads.js`
+
+### `flow-response-dropped` — Error answer of a service that is never sent
+
+*lead (not a risk: for the risk skill) · silent · LCNC-SEC-05 · no Mendix code · risk id `mx-flow-response-dropped-<microflow>`*
+
+**What is wrong.** A microflow of a published REST service sets an error code on a response object it made itself, and neither returns that object nor got it as a parameter: the sender is told success although the data was refused or the step failed.
+
+**Build it this way.** A microflow of a published REST service changes the response it got as a parameter, or returns the one it made, on every way to its end.
+
+**Fix an existing model.** Return the response object, or take System.HttpResponse as a parameter and change that one, with a short text and never the error’s stack trace.
+
+**Source.** [Published REST Operation](https://docs.mendix.com/refguide/published-rest-operation/) · Mx Core `engines/risks/coreleads.js`
 
 ### `upload-no-limit` — Upload that takes any file
 
@@ -1007,15 +1124,15 @@ A risk is ranked by what the model proves, not by what it suggests. A P1 names w
 
 ### `judged-secret-in-model` — A secret written into an expression or a header
 
-*no check · P1 · secrets*
+*no check · P1 or P2 · secrets*
 
-No password, token or API key is a literal in an expression, a request header or a mapping; secrets are set per environment. A default value of a constant is secret-constant's.
+No password, token or API key is a literal in an expression, a request header or a mapping; secrets are set per environment. One that reaches the browser or somebody who is not signed in is a P1; one that only people with the project file can read is a P2. A default value of a constant is secret-constant's.
 
 **Source.** MxScout `skills/mendix-describe/reference/risk-levels.md`
 
 ### `judged-delete-checked` — Delete or bulk change with no check
 
-*no check · P1 · delete*
+*no check · P1 or P2 · delete*
 
 A microflow that deletes or changes many objects checks who may do it and what the objects belong to before it starts, and deletes only what it was meant for.
 
