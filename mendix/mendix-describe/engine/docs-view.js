@@ -3295,6 +3295,9 @@
           var to = { view: 'leads', sub: g.key };
           var row = rkRow(to, cur === g, null, brk(g.title), [_('{0} in {1}', [places(g.items.length), inModules(g.mods.length)]), decLine(g)].filter(Boolean).join(' · '), null, function () { go(to); });
           row.setAttribute('data-check', g.check || ''); row.setAttribute('data-n', String(g.items.length));
+          // The leads the row stands for, and those not yet judged (open or changed since): what a picker put on from outside chooses.
+          row.setAttribute('data-ids', g.items.map(function (l) { return l.id; }).join(' '));
+          row.setAttribute('data-open', g.items.filter(function (l) { var k = ldDec(l); return k === 'open' || k === 'stale'; }).map(function (l) { return l.id; }).join(' '));
           return row;
         });
         var chips = [];

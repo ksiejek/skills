@@ -68,10 +68,10 @@
     'market-admin': 'Administrative role of a Marketplace module on a user role', 'market-unused': 'Marketplace module the app does not use',
     'market-role-unused': 'Marketplace module role that grants nothing',
     // Rules 6: the checks the review needed (rule-changes N1–N12).
-    'admin-wide-access': 'Administrator roles reach almost everything', 'access-self-grant': 'A role may write the association its own access is scoped by', 'guard-scope-set': 'A client-callable flow sets a scope association without looking at the caller',
+    'admin-wide-access': 'What the administrator roles reach', 'access-self-grant': 'A role may write the association its own access is scoped by', 'guard-scope-set': 'A client-callable flow sets a scope association without looking at the caller',
     'scope-delete-state': 'A delete right that does not name the state', 'guard-account-param': 'An account from the client is changed, or gets objects made for it',
     'role-manages-no-pages': 'A role that manages users and has no pages', 'services-many-modules': 'One user role opens the published services of several modules',
-    'guard-auth-loose': 'An authentication microflow that matches a secret loosely', 'guard-sub-callable': 'A sub-microflow the client can call, that stores or sends',
+    'guard-auth-loose': 'An authentication microflow that matches a secret loosely, or never reads whether the account is active', 'guard-sub-callable': 'A sub-microflow the client can call, that stores or sends',
     'guard-sub-role-excluded': 'A sub-microflow run for a role its allowed roles leave out',
     'access-text-open': 'A text or file store read in full',
     // MXS-305.
